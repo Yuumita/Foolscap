@@ -366,12 +366,64 @@ private func near(_ a: [Int], _ b: [Int], _ tolerance: Int = 24) -> Bool { zip(a
         endless.add(sheets: sheets, page: 0, spot: nil, visible: visible)
         #expect(visible.contains(endless.pictures[0].frame.origin) && abs(endless.pictures[0].frame.width - 1240) < 1)
 
-        #expect(Project.paper(for: sheets) == .a4)
-        #expect(try Project.paper(for: PictureFile(reading: pdf(CGSize(width: 612, height: 792))).pictures()) == .letter)
-        #expect(try Project.paper(for: PictureFile(reading: pdf(CGSize(width: 453, height: 255))).pictures()) == .wide)
         #expect(Project.areSheets(sheets) && Project.areSheets([sheets[0]]))
         #expect(try !Project.areSheets(PictureFile(reading: pdf(CGSize(width: 300, height: 200))).pictures()), "a plot is a picture")
         #expect(try !Project.areSheets(PictureFile(reading: image(2000, 3000)).pictures()))
+    }
+
+    @Test func pagesTakeTheShapeOfThePDF() throws {
+        func opened(_ sizes: [CGSize]) throws -> Project {
+            var p = sketch(.strip), sheets: [PlacedPicture] = []
+            for size in sizes { sheets += try PictureFile(reading: pdf(size)).pictures() }
+            p.usePages(of: sheets)
+            p.add(sheets: sheets, page: 0, spot: nil, visible: .null)
+            return p
+        }
+        // Common ones, also at another size.
+        for (size, paper) in [(CGSize(width: 595, height: 842), Paper.a4), (CGSize(width: 612, height: 792), .letter), (CGSize(width: 420, height: 595), .custom),
+                              (CGSize(width: 960, height: 540), .wide), (CGSize(width: 842, height: 595), .custom)] {
+            #expect(try opened([size]).paper == paper, "\(size)")
+        }
+        // Slides, a book, a page on its side, a poster, a web page: always filled from edge to edge.
+        for size in [CGSize(width: 363, height: 272), CGSize(width: 453, height: 255), CGSize(width: 440, height: 666), CGSize(width: 842, height: 595), CGSize(width: 2384, height: 3370), CGSize(width: 612, height: 9000)] {
+            let p = try opened([size, size]), page = try #require(p.pageSize)
+            #expect(p.pages == 2 && p.pictures.allSatisfy { abs($0.frame.minX) < 1 && abs($0.frame.width - CGFloat(page.x)) < 2 && abs($0.frame.height - CGFloat(page.y)) < 3 }, "\(size)")
+            #expect(page.x >= 1000 && page.x <= 3000, "\(size): the pen should suit it")
+            // And comes out again in the same shape.
+            let out = PDFExporter.pages(of: p)
+            #expect(out.count == 2 && abs(out[0].size.width / out[0].size.height / (size.width / size.height) - 1) < 0.002)
+        }
+        // The most common size decides, and the others are fitted.
+        let small = CGSize(width: 300, height: 400), large = CGSize(width: 700, height: 500), mixed = try opened([small, large, large])
+        #expect(abs(mixed.pageSize!.x / mixed.pageSize!.y - 1.4) < 0.001 && mixed.pages == 3)
+        #expect(mixed.pictures.allSatisfy { $0.frame.minX > -1 && $0.frame.maxX < CGFloat(mixed.pageSize!.x) + 1 } && mixed.pictures[0].frame.minX > 100)
+        var untouched = sketch(.strip)
+        untouched.usePages(of: [])
+        #expect(untouched.paper == .strip)
+    }
+
+    @Test func pagesOfAnySizeSurviveSaving() throws {
+        var p = sketch()
+        p.usePages(of: SIMD2(1234, 777))
+        let data = try ProjectFile.data(for: p), opened = try ProjectFile.read(data)
+        #expect(opened == p && opened.pageSize == SIMD2(1234, 777) && opened.version == 6)
+        // Another paper doesn't forget it, and older versions can read the file again.
+        p.paper = .a4
+        #expect(p.version == 4 && p.customPage == SIMD2(1234, 777) && p.pageSize == Paper.a4.standardSize)
+        var other = Project(kind: .sketch)
+        p.paper = .custom
+        other.adoptSettings(of: p)
+        #expect(other.pageSize == SIMD2(1234, 777))
+        // Impossible sizes.
+        var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for (size, wanted) in [([0, 5], Paper.a4.standardSize!), ([1, 1e30], SIMD2(100, 30_000))] as [([Double], SIMD2<Float>)] {
+            json["customPage"] = size
+            #expect(try ProjectFile.read(JSONSerialization.data(withJSONObject: json)).pageSize == wanted)
+        }
+        json["customPage"] = nil
+        #expect(try ProjectFile.read(JSONSerialization.data(withJSONObject: json)).paper == .a4)
+        p.usePages(of: SIMD2(.nan, 5))
+        #expect(p.pageSize == SIMD2(1234, 777))
     }
 
     @Test func picturesLandWhereYouLook() throws {

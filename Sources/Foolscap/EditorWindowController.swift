@@ -276,6 +276,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             let next = all[(all.firstIndex(of: model.project.guides)! + 1) % all.count]
             model.binding(\.guides, "Change Guides").wrappedValue = next
         case .snap: model.toggleSnapping()
+        case .straighten: model.toggleStraightening()
         case .fit: canvas.zoomToFit()
         case .settings: model.showsInspector.toggle()
         case .shortcuts: model.showsShortcuts.toggle()
@@ -321,6 +322,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @objc func toggleFocus(_ sender: Any?) { model.isFocused.toggle() }
     @objc func useShape(_ sender: NSMenuItem) { ShapeKind.allCases.indices.contains(sender.tag) ? model.use(ShapeKind.allCases[sender.tag]) : () }
     @objc func toggleSnapping(_ sender: Any?) { model.toggleSnapping() }
+    @objc func toggleStraightening(_ sender: Any?) { model.toggleStraightening() }
     @objc func keepAsSymbol(_ sender: Any?) { model.keepAsSymbol() }
     @objc func toggleShortcuts(_ sender: Any?) { model.showsShortcuts.toggle() }
     @objc func trashFile(_ sender: Any?) {
@@ -367,6 +369,9 @@ extension EditorWindowController: NSMenuItemValidation {
             return true
         case #selector(toggleSnapping(_:)):
             item.state = model.snapsToGuides ? .on : .off
+            return true
+        case #selector(toggleStraightening(_:)):
+            item.state = Preferences.shared.straightens ? .on : .off
             return true
         case #selector(keepAsSymbol(_:)): return !model.selectedStrokes.isEmpty
         case #selector(trashFile(_:)): return model.fileURL != nil

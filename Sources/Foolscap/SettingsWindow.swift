@@ -100,6 +100,12 @@ struct SettingsView: View {
                     Text("Arrow").tag(PointerStyle.arrow)
                 }
             }
+            Row("Lines and shapes") {
+                Picker("", selection: $preferences.straightens) {
+                    Text("Straighten what I draw").tag(true)
+                    Text("Leave as drawn").tag(false)
+                }
+            }
             Row("Map and pages") {
                 Picker("", selection: $preferences.mapPlace) {
                     Text("In the library panel").tag(MapPlace.library)
@@ -158,20 +164,40 @@ struct SettingsView: View {
                 Button("Change…") { chooseFolder() }
             }
             .buttonStyle(QuietButtonStyle())
-            Text("Workspaces are ordinary folders in here. Changing the folder leaves the old one as it is.")
+            Text("New workspaces are ordinary folders in here. Changing the folder leaves the old one as it is.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text("Workspaces in other folders")
+                Spacer()
+                Button("Add Folder…") { WorkspacePrompt.link(in: nil) }.buttonStyle(QuietButtonStyle())
+            }
+            .padding(.top, 10)
+            Text("Any folder can be one. Removing it only takes it off this list: the folder and its files stay.")
+                .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(spacing: 6) {
+                    ForEach(library.workspaces.filter(\.isLinked)) { workspace in
+                        linked(LibraryFolder.short(workspace.url), workspace.name) { library.unlink(workspace, in: nil) }
+                    }
+                    ForEach(library.missing, id: \.path) { folder in
+                        linked("\((folder.path as NSString).abbreviatingWithTildeInPath) can’t be found", folder.name) { library.forget(folder) }
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+        }
+    }
+
+    private func linked(_ text: String, _ name: String, remove: @escaping () -> Void) -> some View {
+        HStack {
+            Text(text).lineLimit(1).truncationMode(.middle).foregroundStyle(Theme.secondary)
+            Spacer()
+            Button("Remove", action: remove).buttonStyle(QuietButtonStyle()).accessibilityLabel("Remove \(name)")
         }
     }
 
     private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Use This Folder"
-        panel.message = "Choose the folder that holds your workspaces."
-        panel.directoryURL = library.root
-        if panel.runModal() == .OK, let url = panel.url { library.use(root: url) }
+        if let url = LibraryFolder.choose("Choose the folder that holds your workspaces.", "Use This Folder", library.root) { library.use(root: url) }
     }
 }
 

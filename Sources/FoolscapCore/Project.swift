@@ -20,13 +20,15 @@ public enum Paper: String, Codable, CaseIterable, Identifiable {
     /// One page of a fixed width that goes on downwards for ever.
     case strip
     case a4, letter, wide
+    /// Pages of any other size, such as those of a PDF. See `Project.customPage`.
+    case custom
 
     public var id: String { rawValue }
 
-    /// Page size in canvas units, or nil if there are no pages. A4 and Letter are at 150 units per inch.
-    public var pageSize: SIMD2<Float>? {
+    /// Size of the ready-made pages in canvas units. A4 and Letter are at 150 units per inch.
+    public var standardSize: SIMD2<Float>? {
         switch self {
-        case .endless, .strip: nil
+        case .endless, .strip, .custom: nil
         case .a4: SIMD2(1240, 1754)
         case .letter: SIMD2(1275, 1650)
         case .wide: SIMD2(1920, 1080)
@@ -258,15 +260,15 @@ public enum ProjectError: LocalizedError {
 
 public struct Project: Codable, Equatable {
     /// What this version can read. Files are marked with the oldest version that can open them.
-    public static let currentVersion = 5
-    private static let versionWithoutPictures = 4
+    public static let currentVersion = 6
+    private var neededVersion: Int { paper == .custom ? 6 : pictures.isEmpty ? 4 : 5 }
 
     public private(set) var version: Int
     public var kind: ProjectKind
     public var aspect: CanvasAspect
     public var boards: [Board]
     /// Underneath the ink, the first one lowest. Only in sketches.
-    public var pictures: [PlacedPicture] { didSet { version = pictures.isEmpty ? Self.versionWithoutPictures : Self.currentVersion } }
+    public var pictures: [PlacedPicture] { didSet { version = neededVersion } }
     public var pacing: Pacing
     public var export: ExportSettings
     public var backdrop: Backdrop
@@ -277,7 +279,9 @@ public struct Project: Codable, Equatable {
     /// 1 = normal visibility.
     public var guideStrength: Float
     /// Only used by sketches.
-    public var paper: Paper
+    public var paper: Paper { didSet { version = neededVersion } }
+    /// Size of `custom` pages in canvas units. Kept while another paper is in use, so that you can go back.
+    public private(set) var customPage: SIMD2<Float>?
     /// Width of the `strip` paper in canvas units.
     public var stripWidth: Float
     /// Pages the sketch has at least, so that blank ones count too. See `pages`.
@@ -289,7 +293,7 @@ public struct Project: Codable, Equatable {
     public var exports: [UUID: ExportRecord]
 
     public init(kind: ProjectKind = .clips) {
-        version = Self.versionWithoutPictures
+        version = 4
         self.kind = kind
         pictures = []
         aspect = .wide
@@ -310,13 +314,13 @@ public struct Project: Codable, Equatable {
 
     public static let stripWidths = (range: Float(600)...Float(4000), standard: Float(1600))
 
-    /// Settings added after SketchApp 1 fall back to their defaults, so older files open unchanged.
+    /// Settings added after the first version fall back to their defaults, so older files open unchanged.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let written = try c.decode(Int.self, forKey: .version)
         guard written <= Self.currentVersion else { throw ProjectError.madeByNewerVersion }
         pictures = try c.decodeIfPresent([PlacedPicture].self, forKey: .pictures) ?? []
-        version = pictures.isEmpty ? Self.versionWithoutPictures : Self.currentVersion
+        version = 4
         kind = try c.decodeIfPresent(ProjectKind.self, forKey: .kind) ?? .clips
         aspect = try c.decode(CanvasAspect.self, forKey: .aspect)
         boards = try c.decode([Board].self, forKey: .boards)
@@ -327,7 +331,9 @@ public struct Project: Codable, Equatable {
         guides = try c.decode(Guides.self, forKey: .guides)
         guideSpacing = try c.decode(Float.self, forKey: .guideSpacing).clamped(to: Limits.guideSpacing, or: 60)
         guideStrength = try (c.decodeIfPresent(Float.self, forKey: .guideStrength) ?? 1).clamped(to: 0...10, or: 1)
-        paper = try c.decodeIfPresent(Paper.self, forKey: .paper) ?? .endless
+        let paper = try c.decodeIfPresent(Paper.self, forKey: .paper) ?? .endless
+        customPage = try c.decodeIfPresent(SIMD2<Float>.self, forKey: .customPage).flatMap(Self.pageWithinLimits)
+        self.paper = paper == .custom && customPage == nil ? .a4 : paper
         let width = try c.decodeIfPresent(Float.self, forKey: .stripWidth) ?? Self.stripWidths.standard
         stripWidth = width.clamped(to: Self.stripWidths.range, or: Self.stripWidths.standard)
         pageCount = try (c.decodeIfPresent(Int.self, forKey: .pageCount) ?? 1).clamped(to: Limits.pages)
@@ -335,6 +341,7 @@ public struct Project: Codable, Equatable {
         nextClipNumber = try c.decode(Int.self, forKey: .nextClipNumber).clamped(to: Limits.clipNumber)
         exportFolder = try c.decodeIfPresent(String.self, forKey: .exportFolder)
         exports = try c.decodeIfPresent([UUID: ExportRecord].self, forKey: .exports) ?? [:]
+        version = neededVersion
         guard !clips.isEmpty else { throw ProjectError.damaged }
     }
 
@@ -348,6 +355,7 @@ public struct Project: Codable, Equatable {
         guides = other.guides
         guideSpacing = other.guideSpacing
         guideStrength = other.guideStrength
+        customPage = other.customPage
         paper = other.paper
         stripWidth = other.stripWidth
         pdf = other.pdf
@@ -364,7 +372,22 @@ public struct Project: Codable, Equatable {
     }
 
     /// Width of the sheet, or nil if it is endless sideways too.
-    public var sheetWidth: Float? { paper == .strip ? stripWidth : paper.pageSize?.x }
+    public var sheetWidth: Float? { paper == .strip ? stripWidth : pageSize?.x }
+
+    /// Size of a page in canvas units, or nil if there are no pages.
+    public var pageSize: SIMD2<Float>? { paper == .custom ? customPage : paper.standardSize }
+
+    /// Gives the sketch pages of any size.
+    public mutating func usePages(of size: SIMD2<Float>) {
+        guard let size = Self.pageWithinLimits(size) else { return }
+        customPage = size
+        paper = .custom
+    }
+
+    private static func pageWithinLimits(_ size: SIMD2<Float>) -> SIMD2<Float>? {
+        guard size.x.isFinite, size.y.isFinite, size.x > 0, size.y > 0 else { return nil }
+        return SIMD2(size.x.clamped(to: Limits.pageSide), size.y.clamped(to: Limits.pageSide))
+    }
 
     /// Changes the backdrop. In a sketch it is the paper itself, so black and white ink that would
     /// disappear against the new one trades places. In a video it is only there to write on, and the

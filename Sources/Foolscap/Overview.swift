@@ -22,7 +22,7 @@ final class Overview: ObservableObject {
     var isReady: Bool { pages.allSatisfy { $0.content == $0.wanted } }
 
     func refresh(_ project: Project, renderer: InkRenderer, on queue: DispatchQueue) {
-        guard let size = project.paper.pageSize else {
+        guard let size = project.pageSize else {
             if !pages.isEmpty { pages = [] }
             return
         }
@@ -45,7 +45,7 @@ final class Overview: ObservableObject {
         for (i, (strokes, pictures)) in onPage.enumerated() {
             var hasher = Hasher()
             hasher.combine(i)
-            hasher.combine(project.paper)
+            hasher.combine(size)
             for stroke in strokes { hasher.combine(stroke.id) }
             for picture in pictures {
                 hasher.combine(picture.id)
@@ -78,26 +78,26 @@ final class Overview: ObservableObject {
 /// The map of an endless sketch, or the pages of one that has them.
 struct OverviewPanel: View, Equatable {
     let model: EditorModel
-    let paper: Paper
+    let page: SIMD2<Float>?
     let backdrop: InkColor
     let width: CGFloat
 
     init(model: EditorModel, width: CGFloat) {
         self.model = model
         self.width = width
-        paper = model.project.paper
+        page = model.project.pageSize
         backdrop = model.project.backdropColor
     }
 
     // Not rebuilt after every stroke.
-    static func == (a: OverviewPanel, b: OverviewPanel) -> Bool { a.model === b.model && a.paper == b.paper && a.backdrop == b.backdrop }
+    static func == (a: OverviewPanel, b: OverviewPanel) -> Bool { a.model === b.model && a.page == b.page && a.backdrop == b.backdrop }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 2) {
-                Text(paper.pageSize == nil ? "Map" : "Pages").font(.system(size: 13, weight: .semibold))
+                Text(page == nil ? "Map" : "Pages").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if paper.pageSize != nil {
+                if page != nil {
                     IconButton(symbol: "plus", help: "Insert a blank page after this one (⌘Return)", size: 24) {
                         model.insertPage(at: min(model.viewInfo.page ?? 1, model.project.pages))
                     }
@@ -105,7 +105,7 @@ struct OverviewPanel: View, Equatable {
                 PlaceMenu()
             }
             .frame(height: 24)
-            if let size = paper.pageSize {
+            if let size = page {
                 PageGrid(model: model, aspect: CGFloat(size.x / size.y), backdrop: backdrop, width: width - 20)
             } else {
                 MapHost(model: model)

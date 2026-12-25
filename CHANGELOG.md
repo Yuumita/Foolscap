@@ -2,6 +2,14 @@
 
 Files from all earlier versions still open.
 
+## 0.9
+
+- Lines, circles, triangles and parallelograms drawn by hand are straightened. Can be turned off.
+- Sketches from a PDF have pages of exactly the same shape as the PDF.
+- Workspaces can be in any folder.
+- The first start asks where to keep files. If the library folder is missing or not allowed, the app says so.
+- Settings from SketchApp are no longer imported. Its files still open.
+
 ## 0.8
 
 First version as Foolscap. The app was called SketchApp before.

@@ -110,6 +110,8 @@ extension EditorModel {
             if !sheets.isEmpty, project.contentBounds.isNull, project.hasDarkBackdrop {
                 project.setBackdrop(.white, custom: nil, colors: Preferences.shared.palette)
             }
+            // Nothing on it yet, so its pages may as well be those of the PDF.
+            if !sheets.isEmpty, project.pageSize != nil, project.pages == 1, project.contentBounds.isNull { project.usePages(of: sheets) }
             place = project.add(sheets: sheets, page: page, spot: spot, visible: visible)
             selected = project.add(loose: loose, spot: spot, visible: visible)
         }
@@ -121,7 +123,7 @@ extension EditorModel {
             clearSelection()
         }
         guard !place.isNull else { return }
-        if isPaged { canvas?.goToPage(Int(place.minY / CGFloat(project.paper.pageSize!.y))) } else { canvas?.show(place) }
+        if isPaged { canvas?.goToPage(Int(place.minY / CGFloat(project.pageSize!.y))) } else { canvas?.show(place) }
         let isLost = color.isLost(on: InkColor(hex: 0xFFFFFF))
         say(isLost ? "Pick a darker ink. This one can't be seen on white pages."
             : sheets.count == 1 ? "Page added. Write right on top of it." : "\(sheets.count) pages added. Write right on top of them.")
@@ -154,7 +156,7 @@ extension LibraryModel {
                 do {
                     let sheets = try result.get()
                     var project = Preferences.shared.newProject(.sketch)
-                    project.paper = Project.paper(for: sheets)
+                    project.usePages(of: sheets)
                     if project.hasDarkBackdrop { project.setBackdrop(.white, custom: nil) }
                     project.add(sheets: sheets, page: 0, spot: nil, visible: .null)
                     self.create(.sketch, in: window, content: project, name: url.deletingPathExtension().lastPathComponent, then: then)

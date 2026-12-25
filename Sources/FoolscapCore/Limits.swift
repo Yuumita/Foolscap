@@ -17,6 +17,8 @@ enum Limits {
     static let shortSide = 240...4320
     static let guideSpacing: ClosedRange<Float> = 5...2000
     static let pages = 1...100_000
+    /// The longest one is still within what PDF readers accept, which is 200 inches.
+    static let pageSide: ClosedRange<Float> = 100...30_000
     static let clipNumber = 1...1_000_000_000
 }
 

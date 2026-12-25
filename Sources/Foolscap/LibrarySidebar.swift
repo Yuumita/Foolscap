@@ -101,10 +101,18 @@ private struct WorkspaceSwitcher: View {
     var body: some View {
         Menu {
             ForEach(library.workspaces) { workspace in
-                Toggle(isOn: Binding(get: { workspace == library.current }, set: { _ in library.select(workspace) })) { Text(workspace.name) }
+                Toggle(isOn: Binding(get: { workspace == library.current }, set: { _ in library.select(workspace) })) { Text(library.title(of: workspace)) }
+            }
+            ForEach(library.missing, id: \.path) { folder in
+                Menu("“\(folder.name)” can’t be found") {
+                    Button("Remove from This List") { library.forget(folder) }
+                    // It may be on a disk that has just been connected.
+                    Button("Look Again") { library.refresh(elsewhere: true) }
+                }
             }
             Divider()
             Button("New Workspace…") { WorkspacePrompt.create(in: model.window) }
+            Button("Add Folder as Workspace…") { WorkspacePrompt.link(in: model.window) }
             if let current = library.current {
                 Button("Rename “\(current.name)”…") { WorkspacePrompt.rename(current, in: model.window) }
                 Menu("Colour") {
@@ -116,7 +124,8 @@ private struct WorkspaceSwitcher: View {
                 Button("Move Down in This List") { library.moveWorkspace(current, by: 1) }.disabled(library.workspaces.last == current)
                 Button("Show in Finder") { Finder.open(current.url) }
                 Divider()
-                Button("Delete “\(current.name)”…") { WorkspacePrompt.delete(current, in: model.window) }.disabled(library.workspaces.count < 2)
+                if current.isLinked { Button("Remove “\(current.name)” from This List") { library.unlink(current, in: model.window) } }
+                else { Button("Delete “\(current.name)”…") { WorkspacePrompt.delete(current, in: model.window) }.disabled(library.workspaces.count < 2) }
             }
             Divider()
             Picker("Sort By", selection: $library.order) {
@@ -127,7 +136,7 @@ private struct WorkspaceSwitcher: View {
         } label: {
             HStack(spacing: 8) {
                 Circle().fill(Theme.tint(library.current?.tint ?? 0)).frame(width: 10, height: 10)
-                Text(library.current?.name ?? "No workspace").font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Text(library.current.map(library.title) ?? "No workspace").font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.secondary)
             }
@@ -262,12 +271,12 @@ private struct ItemRow: View {
         menu.addItem(.separator())
         add("Rename", to: menu) { library.startRenaming(item, in: window) }
         add("Duplicate", to: menu) { library.duplicate(item.url, in: window) }
-        let home = library.workspaceName(of: item)
-        let others = library.workspaces.filter { $0.name != home }
+        let home = item.url.deletingLastPathComponent().path
+        let others = library.workspaces.filter { $0.url.path != home }
         if !others.isEmpty {
             let move = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")
             let submenu = NSMenu()
-            for workspace in others { add(workspace.name, to: submenu) { library.move(item.url, to: workspace, in: window) } }
+            for workspace in others { add(library.title(of: workspace), to: submenu) { library.move(item.url, to: workspace, in: window) } }
             move.submenu = submenu
             menu.addItem(move)
         }
@@ -322,13 +331,25 @@ private struct OutsideNote: View {
 /// The few questions workspaces need, as sheets.
 enum WorkspacePrompt {
     static func create(in window: EditorWindowController?) {
-        ask("New workspace", "Each workspace keeps its own sketches and videos.", initial: "", button: "Create", in: window) {
-            LibraryModel.shared.createWorkspace($0, in: window)
-        }
+        let library = LibraryModel.shared
+        ask("New workspace", "It becomes a folder in \(LibraryFolder.short(library.root)), unless you choose another place.", initial: "", button: "Create",
+            other: ("Other Place…", { name in
+                // Once the sheet is gone.
+                DispatchQueue.main.async {
+                    guard let place = LibraryFolder.choose("Choose where the folder “\(name)” goes.", "Create Here", nil) else { return }
+                    library.createWorkspace(name, at: place, in: window)
+                }
+            }), in: window) { library.createWorkspace($0, in: window) }
+    }
+
+    /// Any folder on the disk, with whatever is in it.
+    static func link(in window: EditorWindowController?) {
+        guard let folder = LibraryFolder.choose("Choose a folder. Its sketches and videos show up in Foolscap, and nothing is moved.", "Add as Workspace", nil) else { return }
+        LibraryModel.shared.link(folder, in: window)
     }
 
     static func rename(_ workspace: Library.Workspace, in window: EditorWindowController?) {
-        ask("Rename workspace", "", initial: workspace.name, button: "Rename", in: window) {
+        ask("Rename workspace", workspace.isLinked ? "The folder \(LibraryFolder.short(workspace.url)) is renamed too." : "", initial: workspace.name, button: "Rename", in: window) {
             LibraryModel.shared.rename(workspace, to: $0, in: window)
         }
     }
@@ -344,7 +365,8 @@ enum WorkspacePrompt {
         present(alert, in: window) { LibraryModel.shared.trash(workspace, in: window) }
     }
 
-    private static func ask(_ title: String, _ detail: String, initial: String, button: String, in window: EditorWindowController?,
+    private static func ask(_ title: String, _ detail: String, initial: String, button: String,
+                            other: (title: String, action: (String) -> Void)? = nil, in window: EditorWindowController?,
                             _ done: @escaping (String) -> Void) {
         let alert = NSAlert()
         alert.messageText = title
@@ -355,17 +377,18 @@ enum WorkspacePrompt {
         alert.accessoryView = field
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
+        if let other { alert.addButton(withTitle: other.title) }
         alert.window.initialFirstResponder = field
-        present(alert, in: window) {
-            if !field.stringValue.trimmingCharacters(in: .whitespaces).isEmpty { done(field.stringValue) }
+        func named(_ action: @escaping (String) -> Void) -> () -> Void {
+            { if !field.stringValue.trimmingCharacters(in: .whitespaces).isEmpty { action(field.stringValue) } }
         }
+        present(alert, in: window, third: other.map { named($0.action) }, named(done))
     }
 
-    private static func present(_ alert: NSAlert, in window: EditorWindowController?, _ confirmed: @escaping () -> Void) {
-        if let window = window?.window {
-            alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { confirmed() } }
-        } else if alert.runModal() == .alertFirstButtonReturn {
-            confirmed()
+    private static func present(_ alert: NSAlert, in window: EditorWindowController?, third: (() -> Void)? = nil, _ confirmed: @escaping () -> Void) {
+        func answer(_ response: NSApplication.ModalResponse) {
+            if response == .alertFirstButtonReturn { confirmed() } else if response == .alertThirdButtonReturn { third?() }
         }
+        if let window = window?.window { alert.beginSheetModal(for: window, completionHandler: answer) } else { answer(alert.runModal()) }
     }
 }

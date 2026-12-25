@@ -225,14 +225,14 @@ extension Harness {
         preferences.renameColorSet(mine.id, to: "Lectures")
         let fresh = preferences.reloadColorsForTesting()
         check(fresh.current == mine.id && fresh.palette[3] == wine && fresh.own.first?.name == "Lectures", "and after starting the app again")
-        // As SketchApp 2 left them: only colours, no sets.
+        // As version 2 left them: only colours, no sets.
         let store = UserDefaults.standard, kept = store.data(forKey: "colorSets")
         store.removeObject(forKey: "colorSets")
         store.removeObject(forKey: "colorSet")
         let old = preferences.reloadColorsForTesting()
-        check(old.own.count == 1 && old.own[0].colors == preferences.palette && old.current == old.own[0].id, "colours changed in SketchApp 2 become your first set")
+        check(old.own.count == 1 && old.own[0].colors == preferences.palette && old.current == old.own[0].id, "colours changed in version 2 become your first set")
         Preferences.write(Preferences.readyMadeColorSets[3].colors, "palette")
-        check(preferences.reloadColorsForTesting().current == "For paper", "a ready-made set chosen in SketchApp 2 is recognised")
+        check(preferences.reloadColorsForTesting().current == "For paper", "a ready-made set chosen in version 2 is recognised")
         store.set(kept, forKey: "colorSets")
         store.set(mine.id, forKey: "colorSet")
         Preferences.write(preferences.palette, "palette")

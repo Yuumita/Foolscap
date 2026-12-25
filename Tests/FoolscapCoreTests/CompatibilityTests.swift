@@ -6,7 +6,7 @@ import simd
 
 @testable import FoolscapCore
 
-/// Files made by SketchApp 1 must open exactly as they were.
+/// Files made by the first version must open exactly as they were.
 @Suite struct CompatibilityTests {
     let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/version1.sketchapp")
 
@@ -35,7 +35,7 @@ import simd
         }
     }
 
-    /// Written by SketchApp 2: an endless sketch with shapes, a custom backdrop and saved PDF options.
+    /// Written by version 2: an endless sketch with shapes, a custom backdrop and saved PDF options.
     @Test func version2SketchesOpenUnchanged() throws {
         let file = file.deletingLastPathComponent().appendingPathComponent("version2.sketchpad")
         let p = try JSONDecoder().decode(Project.self, from: Data(contentsOf: file))
@@ -45,7 +45,7 @@ import simd
         #expect(p.clips[0].strokes.count > 15 && p.clips[0].strokes.contains { $0.lineStyle == .dashed })
     }
 
-    /// Up to SketchApp 3, sketches remembered how their ink was written. Opening and saving one must not
+    /// Up to version 3, sketches remembered how their ink was written. Opening and saving one must not
     /// throw that away: it is yours, and it can't be brought back.
     @Test func olderSketchesKeepWhatTheyRemember() throws {
         let file = file.deletingLastPathComponent().appendingPathComponent("version2.sketchpad")

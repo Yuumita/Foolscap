@@ -20,8 +20,9 @@ final class Harness {
 
     /// Which part to check, so that they can run side by side:
     /// "clips" writing, timeline and export. "fixed" fixed ink in clips. "sketch" sketches, PDF and looks. "files" the library.
+    /// "folders" workspaces in other folders and the first start. "straighten" lines and shapes drawn by hand.
     /// "pictures" pictures and PDFs in sketches. "menus" and "buttons" click what a person clicks, see HarnessButtons.
-    /// "speed" timings, best run alone. "draft" leaves an unsaved draft behind, as SketchApp 1 did, and
+    /// "speed" timings, best run alone. "draft" leaves an unsaved draft behind, as the first version did, and
     /// "upgrade" then checks that it is found and put into the library.
     static let mode = ProcessInfo.processInfo.environment["FOOLSCAP_HARNESS_MODE"] ?? "clips"
 
@@ -36,9 +37,11 @@ final class Harness {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("Library"))
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("Symbols"))
         for key in ["workspace", "lastOpened", "places", "palette", "colorSets", "colorSet", "mapPlace", "flipsPages", "showsFocusBar", "pens", "theme", "accent", "toolsOnRight", "pointer", "showsLibrary",
-                    "shape", "shapeOptions", "graph", "snaps", "keys", "pinnedShapes", "folded", "template.clips", "template.sketch", "libraryOrder"] {
+                    "shape", "shapeOptions", "graph", "snaps", "keys", "pinnedShapes", "folded", "template.clips", "template.sketch", "libraryOrder", "linkedFolders", "libraryRoot"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
+        // The checks count their strokes and undo steps. The one for this turns it on.
+        UserDefaults.standard.set(false, forKey: "straightens")
     }
 
     /// An event with exactly the fields the canvas reads, as a tablet driver would fill them in.
@@ -258,6 +261,13 @@ final class Harness {
             checkFileMenus(document, controller, window)
             return finish()
         }
+        if Self.mode == "straighten" { return checkStraightening(controller, window) }
+        if Self.mode == "folders" {
+            LibraryModel.shared.adopt(document)
+            wait { document.fileURL != nil }
+            checkFolders(document, controller, window)
+            return finish()
+        }
         if Self.mode == "files" {
             write(canvas, "e+1=0", at: SIMD2(330, 260), height: 190)
             checkFiles(document, controller, window)
@@ -428,7 +438,7 @@ extension Result where Failure == Error {
 }
 
 extension ProjectDocument {
-    /// An untitled document that is left alone, as SketchApp 1 would have.
+    /// An untitled document that is left alone, as the first version would have.
     static func untitledForTesting() -> ProjectDocument? {
         try? NSDocumentController.shared.openUntitledDocumentAndDisplay(false) as? ProjectDocument
     }

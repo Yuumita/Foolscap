@@ -145,15 +145,15 @@ extension Harness {
         settle(0.5)
         let documents = NSDocumentController.shared.documents.compactMap { $0 as? ProjectDocument }
         note("reopened: " + documents.map { $0.fileURL?.lastPathComponent ?? "a draft without a file" }.joined(separator: ", "))
-        check(documents.contains { $0.model.project.clips.first?.name == "Euler" }, "a draft from SketchApp 1 reopens")
+        check(documents.contains { $0.model.project.clips.first?.name == "Euler" }, "a draft from the first version reopens")
         let file = library.items.first { $0.name.hasPrefix("Untitled") }
         check(onDisk(file?.url)?.clips.first?.name == "Euler" && onDisk(file?.url)?.clips.flatMap(\.strokes).count == 3, "and is now a file in the library, complete")
         check(documents.allSatisfy { $0.autosavedContentsFileURL == nil || $0.autosavedContentsFileURL == $0.fileURL }, "with no draft left over")
-        // Exactly what SketchApp 1 wrote for its pen settings.
+        // Exactly what the first version wrote for its pen settings.
         let old = #"{"eraserRadius":20,"highlighterWidth":60,"pressureResponse":0.8,"smoothing":0.03,"width":11.5}"#
         let pen = try? JSONDecoder().decode(PenStyle.self, from: Data(old.utf8))
-        check(pen?.width == 11.5 && pen?.eraserRadius == 20 && pen?.pressureResponse == 0.8 && pen?.nib == .round, "pen settings from SketchApp 1 are kept")
-        // A video from when the app was called SketchApp is saved where it is, under the name it has.
+        check(pen?.width == 11.5 && pen?.eraserRadius == 20 && pen?.pressureResponse == 0.8 && pen?.nib == .round, "pen settings from the first version are kept")
+        // A video with the ending of older versions is saved where it is, under the name it has.
         if let workspace = library.current?.url, let project = onDisk(URL(fileURLWithPath: ProcessInfo.processInfo.environment["FOOLSCAP_FIXTURE"] ?? "")) {
             let old = workspace.appendingPathComponent("Euler.sketchapp")
             _ = try? ProjectFile.write(project, to: old)

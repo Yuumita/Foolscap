@@ -167,7 +167,7 @@ final class CanvasView: NSView {
 
     private var pageSize: CGSize? {
         guard isSketch else { return nil }
-        return model.project.paper.pageSize.map { CGSize(width: CGFloat($0.x), height: CGFloat($0.y)) }
+        return model.project.pageSize.map { CGSize(width: CGFloat($0.x), height: CGFloat($0.y)) }
     }
 
     /// Width of the paper, or nil for a sheet that is endless sideways too.
@@ -767,7 +767,7 @@ final class CanvasView: NSView {
             guideStrength: (isDark ? 0.13 : 0.16) * project.guideStrength,
             // While playing you see exactly what will be exported.
             guides: playing ? .none : project.guides, spacing: project.guideSpacing,
-            frame: isSketch ? SIMD2(project.sheetWidth ?? 1, project.paper.pageSize?.y ?? 1e9) : project.aspect.size,
+            frame: isSketch ? SIMD2(project.sheetWidth ?? 1, project.pageSize?.y ?? 1e9) : project.aspect.size,
             layout: !isSketch ? .frame : sheetWidth == nil ? .endless : .pages)
         if let page = pageSize {
             let height = Float(page.height), end = Float(pageCount) * height
@@ -1223,7 +1223,7 @@ final class CanvasView: NSView {
             // Lift-off reports zero pressure, so only its position and time are used.
             live.add(point, pressure: nil, time: event.timestamp, stillness: Float(2.5 / viewScale))
             model.penMonitor.feel(0, at: nil)
-            model.commit(live.stroke())
+            if live.isLine { model.commit(live.stroke()) } else { model.write(live.stroke(), unit: Float(1 / viewScale)) }
         case .erasing:
             let ids = erasing
             erasing = []

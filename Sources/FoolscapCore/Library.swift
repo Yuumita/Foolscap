@@ -1,14 +1,17 @@
 import Foundation
 
-/// The library on disk: a folder of workspaces, each a folder of files. Nothing is hidden in a
-/// database, so everything can be reached, backed up and repaired with Finder.
+/// The library on disk: a folder of workspaces, each a folder of files, and any other folders you want to
+/// work in. Nothing is hidden in a database, so everything can be reached, backed up and repaired with Finder.
 public final class Library {
     public struct Workspace: Identifiable, Equatable, Hashable {
         public var url: URL
         /// Index into the interface's tag colours.
         public var tint: Int
+        /// Not in the library's own folder, but anywhere else on the disk.
+        public var isLinked = false
         public var name: String { url.lastPathComponent }
-        public var id: String { url.lastPathComponent }
+        /// What it is remembered by.
+        public var id: String { isLinked ? url.path : url.lastPathComponent }
     }
 
     public struct Item: Identifiable, Equatable, Hashable {
@@ -28,16 +31,22 @@ public final class Library {
     public enum LibraryError: LocalizedError {
         case nameTaken(String)
         case badName
+        case isLibrary(String)
+        case notWritable(String)
 
         public var errorDescription: String? {
             switch self {
             case .nameTaken(let name): "There is already something called “\(name)” here."
             case .badName: "That name can't be used."
+            case .isLibrary(let name): "“\(name)” is the folder that holds your workspaces. Choose another one, or a folder inside it."
+            case .notWritable(let name): "Foolscap can't save anything in “\(name)”."
             }
         }
     }
 
     public let root: URL
+    /// Workspaces in other places.
+    public var linked: [URL] { didSet { linked = linked.map(Self.plain) } }
     private let files = FileManager.default
 
     /// The order and colour of workspaces. Purely cosmetic: losing this file loses nothing else.
@@ -47,10 +56,16 @@ public final class Library {
     }
     private var notesURL: URL { root.appendingPathComponent(".library.json") }
 
-    public init(root: URL) {
-        // Without links and trailing slashes, so that paths compare reliably.
-        self.root = URL(fileURLWithPath: root.resolvingSymlinksInPath().path, isDirectory: true)
+    public init(root: URL, linked: [URL] = []) {
+        self.root = Self.plain(root)
+        self.linked = linked.map(Self.plain)
     }
+
+    /// Without links and trailing slashes, so that paths compare reliably.
+    static func plain(_ url: URL) -> URL { URL(fileURLWithPath: url.resolvingSymlinksInPath().path, isDirectory: true) }
+
+    /// Whether macOS lets us look into the folder. It asks the first time for places like Documents.
+    public var isReadable: Bool { (try? files.contentsOfDirectory(atPath: root.path)) != nil }
 
     private func readNotes() -> Notes {
         (try? Data(contentsOf: notesURL)).flatMap { try? JSONDecoder().decode(Notes.self, from: $0) } ?? Notes()
@@ -66,7 +81,7 @@ public final class Library {
 
     public static func kind(of url: URL) -> ProjectKind? {
         switch url.pathExtension.lowercased() {
-        case "foolscap", FormerName.videoExtension: .clips
+        case "foolscap", "sketchapp": .clips  // How videos ended before version 0.8.
         case "sketchpad": .sketch
         default: nil
         }
@@ -76,12 +91,17 @@ public final class Library {
         let notes = readNotes()
         let folders = (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey, .creationDateKey],
                                                       options: [.skipsHiddenFiles])) ?? []
-        return folders
-            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-            .map { url -> (Workspace, Int, Date) in
-                let name = url.lastPathComponent
-                let created = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-                return (Workspace(url: folder(name), tint: notes.tints[name] ?? 0), notes.order.firstIndex(of: name) ?? .max, created)
+        let own = folders.map { Workspace(url: folder($0.lastPathComponent), tint: 0) }
+        let others = linked.map { Workspace(url: $0, tint: 0, isLinked: true) }.filter { other in other.url.path != root.path && !own.contains { $0.url.path == other.url.path } }
+        return (own + others)
+            .compactMap { workspace -> (Workspace, Int, Date)? in
+                // Asked anew each time: a URL remembers what it has seen.
+                var url = workspace.url
+                url.removeAllCachedResourceValues()
+                guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .creationDateKey]), values.isDirectory == true else { return nil }
+                var workspace = workspace
+                workspace.tint = notes.tints[workspace.id] ?? 0
+                return (workspace, notes.order.firstIndex(of: workspace.id) ?? .max, values.creationDate ?? .distantPast)
             }
             .sorted { ($0.1, $0.2, $0.0.name) < ($1.1, $1.2, $1.0.name) }
             .map(\.0)
@@ -151,30 +171,79 @@ public final class Library {
     public func createWorkspace(_ name: String) throws -> Workspace {
         try files.createDirectory(at: root, withIntermediateDirectories: true)
         let name = freeName(try Self.clean(name), in: root)
-        var notes = readNotes()
-        notes.order = workspaces().map(\.name) + [name]
-        let used = Set(workspaces().map(\.tint))
-        notes.tints[name] = (0..<8).first { !used.contains($0) } ?? notes.order.count % 8
         try files.createDirectory(at: folder(name), withIntermediateDirectories: false)
+        return introduce(Workspace(url: folder(name), tint: 0))
+    }
+
+    /// Makes a folder for a new workspace somewhere else, and adds that.
+    public func createWorkspace(_ name: String, in place: URL) throws -> Workspace {
+        let place = Self.plain(place)
+        if place.path == root.path { return try createWorkspace(name) }
+        let url = place.appendingPathComponent(freeName(try Self.clean(name), in: place), isDirectory: true)
+        try files.createDirectory(at: url, withIntermediateDirectories: false)
+        return try link(url)
+    }
+
+    /// Makes a folder anywhere on the disk a workspace. Nothing in it is moved or changed.
+    @discardableResult
+    public func link(_ url: URL) throws -> Workspace {
+        let url = Self.plain(url)
+        guard url.path != root.path else { throw LibraryError.isLibrary(url.lastPathComponent) }
+        if let known = workspaces().first(where: { $0.url.path == url.path }) { return known }
+        guard (try? files.contentsOfDirectory(atPath: url.path)) != nil, files.isWritableFile(atPath: url.path) else { throw LibraryError.notWritable(url.lastPathComponent) }
+        linked.append(url)
+        return introduce(Workspace(url: url, tint: 0, isLinked: true))
+    }
+
+    /// Takes a folder off the list. It stays where it is, with everything in it.
+    public func unlink(_ workspace: Workspace) {
+        guard workspace.isLinked else { return }
+        linked.removeAll { $0.path == workspace.url.path }
+        var notes = readNotes()
+        notes.order.removeAll { $0 == workspace.id }
+        notes.tints[workspace.id] = nil
         writeNotes(notes)
-        return Workspace(url: folder(name), tint: notes.tints[name] ?? 0)
+    }
+
+    /// Follows a linked folder that was moved in Finder, so that it keeps its colour and its place in the list.
+    public func linkMoved(from old: URL, to new: URL) {
+        // The old one is gone, so nothing more can be found out about it.
+        let new = Self.plain(new)
+        linked = linked.map { $0.path == old.path ? new : $0 }
+        var notes = readNotes()
+        notes.order = notes.order.map { $0 == old.path ? new.path : $0 }
+        if let tint = notes.tints.removeValue(forKey: old.path) { notes.tints[new.path] = tint }
+        writeNotes(notes)
+    }
+
+    /// Puts a new workspace at the end of the list, in a colour that isn't used yet.
+    private func introduce(_ workspace: Workspace) -> Workspace {
+        let others = workspaces().filter { $0.id != workspace.id }, used = Set(others.map(\.tint))
+        var notes = readNotes(), workspace = workspace
+        notes.order = others.map(\.id) + [workspace.id]
+        workspace.tint = (0..<8).first { !used.contains($0) } ?? notes.order.count % 8
+        notes.tints[workspace.id] = workspace.tint
+        writeNotes(notes)
+        return workspace
     }
 
     /// Call it off the main thread while files from the workspace are open: they answer on the main thread.
+    /// A linked one has to be put into `linked` under its new name afterwards.
     public func renameWorkspace(_ workspace: Workspace, to name: String) throws -> Workspace {
-        let name = try Self.clean(name)
+        let name = try Self.clean(name), place = workspace.url.deletingLastPathComponent()
         guard name != workspace.name else { return workspace }
-        if name.caseInsensitiveCompare(workspace.name) != .orderedSame, isTaken(name, in: root) {
+        if name.caseInsensitiveCompare(workspace.name) != .orderedSame, isTaken(name, in: place) {
             throw LibraryError.nameTaken(name)
         }
+        let target = place.appendingPathComponent(name, isDirectory: true), renamed = Workspace(url: target, tint: workspace.tint, isLinked: workspace.isLinked)
         var notes = readNotes()
-        notes.order = workspaces().map { $0.name == workspace.name ? name : $0.name }
-        notes.tints[name] = notes.tints.removeValue(forKey: workspace.name)
+        notes.order = workspaces().map { $0.id == workspace.id ? renamed.id : $0.id }
+        notes.tints[renamed.id] = notes.tints.removeValue(forKey: workspace.id)
         // Coordinated, so that files open from this folder are told where they went and keep saving there.
         let coordinator = NSFileCoordinator()
         var refused: NSError?
         var failure: Error?
-        coordinator.coordinate(writingItemAt: workspace.url, options: .forMoving, writingItemAt: folder(name), options: [], error: &refused) { from, to in
+        coordinator.coordinate(writingItemAt: workspace.url, options: .forMoving, writingItemAt: target, options: [], error: &refused) { from, to in
             do {
                 try files.moveItem(at: from, to: to)
                 coordinator.item(at: from, didMoveTo: to)
@@ -182,21 +251,21 @@ public final class Library {
         }
         if let problem = failure ?? refused { throw problem }
         writeNotes(notes)
-        return Workspace(url: folder(name), tint: workspace.tint)
+        return renamed
     }
 
     public func setTint(_ tint: Int, of workspace: Workspace) {
         var notes = readNotes()
-        notes.tints[workspace.name] = tint
+        notes.tints[workspace.id] = tint
         writeNotes(notes)
     }
 
     public func moveWorkspace(_ workspace: Workspace, by delta: Int) {
-        var names = workspaces().map(\.name)
-        guard let i = names.firstIndex(of: workspace.name), names.indices.contains(i + delta) else { return }
-        names.swapAt(i, i + delta)
+        var ids = workspaces().map(\.id)
+        guard let i = ids.firstIndex(of: workspace.id), ids.indices.contains(i + delta) else { return }
+        ids.swapAt(i, i + delta)
         var notes = readNotes()
-        notes.order = names
+        notes.order = ids
         writeNotes(notes)
     }
 

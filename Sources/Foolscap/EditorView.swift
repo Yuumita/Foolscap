@@ -494,7 +494,7 @@ private struct ShortcutSheet: View {
         [(key(.pen), "Pen"), (key(.highlighter), "Highlighter"), (key(.eraser), "Eraser"), (key(.select), "Select"), (key(.hand), "Move around"),
          (key(.line, .arrow, .rectangle, .ellipse), "Line, arrow, box, ellipse"), (key(.graph), "Graph of a formula"), (key(.snap), "Snap shapes to guides"),
          ("1 – 9", "Colour"), ("[  ]", "Thinner, thicker"),
-         ("⇧ drag", "Straight line"), ("Hold still", "Straighten the line"), ("Side button", "Erase while held")]
+         ("⇧ drag", "Straight line"), ("Hold still", "Straighten the line"), (key(.straighten), "Straighten shapes, on or off"), ("Side button", "Erase while held")]
     }
     private var selection: [(String, String)] {
         [("Arrows", "Nudge (⇧ for more)")] + (model.isSketch ? [] : [(key(.fixed), "Fixed or animated"), (",  .", "Draw earlier, later")])

@@ -55,35 +55,7 @@ final class LiveStroke {
     }
 
     func stroke() -> Stroke {
-        Stroke(kind: kind, points: isLine ? line() : points, color: color, width: width,
+        Stroke(kind: kind, points: isLine ? Straighten.line(along: points) : points, color: color, width: width,
                smoothing: isLine ? 0 : smoothing, pressureResponse: pressureResponse, nib: nib, lineStyle: lineStyle)
-    }
-
-    private func line() -> [InkPoint] {
-        guard let first = points.first, let last = points.last else { return points }
-        let a = first.position
-        var d = last.position - a
-        let length = simd_length(d)
-        guard length > 1 else { return [first] }
-
-        // Nearly level, upright or diagonal lines become exactly that.
-        let angle = atan2f(d.y, d.x)
-        let step = Float.pi / 4
-        let snapped = (angle / step).rounded() * step
-        if abs(angle - snapped) < 0.06 { d = SIMD2(cosf(snapped), sinf(snapped)) * length }
-
-        // An even line at the pressure it was mostly drawn with, gently eased at both ends.
-        let pressures = points.map(\.p).sorted()
-        let p = pressures[pressures.count / 2]
-        let moving = zip(points, points.dropFirst()).filter { simd_distance($0.position, $1.position) > 0.3 }
-            .reduce(Float(0)) { $0 + min(0.05, $1.1.t - $1.0.t) }
-        let seconds = max(0.12, min(moving, 1.5))
-        let n = max(8, Int(length / 6))
-        return (0...n).map { i in
-            let u = Float(i) / Float(n)
-            let eased = u * u * (3 - 2 * u) * 0.5 + u * 0.5
-            let q = a + d * eased
-            return InkPoint(x: q.x, y: q.y, p: p, t: seconds * u)
-        }
     }
 }

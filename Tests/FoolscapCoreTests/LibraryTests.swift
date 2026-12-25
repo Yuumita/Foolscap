@@ -28,6 +28,113 @@ import simd
         }
     }
 
+    /// A library, and a folder next to it that has nothing to do with it.
+    func withFolders(_ body: (_ library: Library, _ outside: URL) throws -> Void) throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let outside = Library.plain(home).appendingPathComponent("Uni")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try body(Library(root: home.appendingPathComponent("Library")), outside)
+    }
+
+    @Test func aWorkspaceCanBeAnyFolder() throws {
+        try withFolders { library, outside in
+            let files = FileManager.default
+            try Data("notes".utf8).write(to: outside.appendingPathComponent("notes.txt"))
+            let general = try library.createWorkspace("General"), uni = try library.link(outside)
+            #expect(library.workspaces() == [general, uni] && uni.isLinked && uni.name == "Uni" && uni.tint != general.tint)
+            #expect(try library.link(outside) == uni && library.linked.count == 1, "adding it twice changes nothing")
+            let file = try library.create(Project(kind: .sketch), name: "Algebra", in: uni.url)
+            #expect(library.items(in: uni.url).map(\.name) == ["Algebra"] && library.workspace(containing: file) == uni)
+
+            // Order and colour work as for the others, and are still there next time.
+            library.moveWorkspace(uni, by: -1)
+            library.setTint(6, of: uni)
+            let again = Library(root: library.root, linked: library.linked)
+            #expect(again.workspaces().map(\.name) == ["Uni", "General"] && again.workspaces()[0].tint == 6)
+
+            // Renaming renames the folder where it is.
+            let maths = try library.renameWorkspace(library.workspaces()[0], to: "Maths")
+            library.linkMoved(from: uni.url, to: maths.url)
+            #expect(maths.isLinked && maths.url.path == outside.deletingLastPathComponent().appendingPathComponent("Maths").path)
+            #expect(library.workspaces().map(\.name) == ["Maths", "General"] && library.workspaces()[0].tint == 6)
+            #expect(try String(contentsOf: maths.url.appendingPathComponent("notes.txt"), encoding: .utf8) == "notes")
+            #expect(throws: Library.LibraryError.self) { try library.renameWorkspace(maths, to: "library") }
+
+            // Taking it off the list leaves everything where it is.
+            library.unlink(maths)
+            library.unlink(general)
+            #expect(library.workspaces().map(\.name) == ["General"] && files.fileExists(atPath: maths.url.appendingPathComponent("Algebra.sketchpad").path))
+        }
+    }
+
+    @Test func foldersThatCannotBeWorkspaces() throws {
+        try withFolders { library, outside in
+            let files = FileManager.default
+            let general = try library.createWorkspace("General")
+            #expect(throws: Library.LibraryError.self) { try library.link(library.root) }
+            #expect(try library.link(general.url) == general && library.linked.isEmpty, "it is one already")
+            #expect(throws: Library.LibraryError.self) { try library.link(outside.appendingPathComponent("Nowhere")) }
+            try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: outside.path)
+            #expect(throws: Library.LibraryError.self) { try library.link(outside) }
+            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: outside.path)
+            // A new one somewhere else, next to something of that name.
+            let place = outside.deletingLastPathComponent(), new = try library.createWorkspace("Uni", in: place)
+            #expect(new.isLinked && new.name == "Uni 2" && files.fileExists(atPath: place.appendingPathComponent("Uni 2").path))
+            #expect(try !library.createWorkspace("Inside", in: library.root).isLinked)
+            // Gone from the disk, it isn't listed. Nor is one that has moved into the library.
+            try files.moveItem(at: new.url, to: library.root.appendingPathComponent("Uni 2"))
+            #expect(library.workspaces().map(\.name) == ["General", "Inside", "Uni 2"] && !library.workspaces()[2].isLinked)
+        }
+    }
+
+    @Test func aLinkedFolderIsFoundAgain() throws {
+        try withFolders { library, outside in
+            let files = FileManager.default, moved = outside.deletingLastPathComponent().appendingPathComponent("Moved/University")
+            var folder = LinkedFolder(outside)
+            folder = try JSONDecoder().decode(LinkedFolder.self, from: JSONEncoder().encode(folder))
+            #expect(folder.find()?.path == outside.path && folder.name == "Uni")
+            _ = try library.createWorkspace("General")
+            let uni = try library.link(outside)
+            library.setTint(5, of: uni)
+            // As Finder would.
+            try files.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.moveItem(at: outside, to: moved)
+            #expect(folder.find(elsewhere: false) == nil && library.workspaces().map(\.name) == ["General"])
+            #expect(folder.find()?.path == moved.path && folder.path == moved.path)
+            library.linkMoved(from: outside, to: moved)
+            #expect(library.workspaces().map(\.name) == ["General", "University"] && library.workspaces()[1].tint == 5)
+            // Not from the Trash.
+            let trash = moved.deletingLastPathComponent().appendingPathComponent(".Trash/University")
+            try files.createDirectory(at: trash.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.moveItem(at: moved, to: trash)
+            #expect(folder.find() == nil && folder.path == moved.path)
+        }
+    }
+
+    @Test func aLibraryThatCannotBeRead() throws {
+        try withFolders { library, _ in
+            #expect(!library.isReadable)
+            _ = try library.createWorkspace("General")
+            #expect(library.isReadable)
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: library.root.path)
+            #expect(!library.isReadable && library.workspaces().isEmpty)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: library.root.path)
+        }
+    }
+
+    @Test func videosWithTheOldEndingStayWhatTheyAre() throws {
+        try withLibrary { library in
+            let workspace = try library.createWorkspace("Work").url, old = workspace.appendingPathComponent("Euler.sketchapp")
+            try ProjectFile.write(Project(), to: old)
+            #expect(library.items(in: workspace).map(\.name) == ["Euler"] && library.items(in: workspace)[0].kind == .clips)
+            #expect(try library.renamedURL(old, to: "Gauss").lastPathComponent == "Gauss.sketchapp")
+            // One name, whatever the ending.
+            #expect(try library.create(Project(), name: "Euler", in: workspace).lastPathComponent == "Euler 2.foolscap")
+            #expect(try library.duplicate(old).lastPathComponent == "Euler copy.foolscap")
+        }
+    }
+
     @Test func whatACrashLeavesBehindIsClearedAwayOrRescued() throws {
         try withLibrary { library in
             let home = try library.createWorkspace("General").url

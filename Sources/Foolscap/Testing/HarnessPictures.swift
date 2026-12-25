@@ -6,9 +6,9 @@ import simd
 /// Pictures and PDFs in sketches.
 extension Harness {
     /// A sheet of problems, as a lecturer would hand it out.
-    func problemSheet(pages: Int, noise: Int = 0) -> URL {
+    func problemSheet(pages: Int, noise: Int = 0, size: CGSize = CGSize(width: 595, height: 842)) -> URL {
         let url = out.appendingPathComponent("Problem Sheet \(pages).pdf")
-        var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+        var box = CGRect(origin: .zero, size: size)
         guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else { return url }
         func text(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ font: String = "Times New Roman") {
             context.textPosition = CGPoint(x: x, y: y)
@@ -249,9 +249,34 @@ extension Harness {
         let made = CGPDFDocument(url as CFURL)
         check(ok == true && made?.numberOfPages == 6, "and it exports as a PDF (\(((try? Data(contentsOf: url).count) ?? 0) / 1000) KB)")
 
+        // A book of an unusual size, on pages of just that size.
+        let book = problemSheet(pages: 2, size: CGSize(width: 500, height: 800))
+        library.createSketch(fromPDF: book, in: controller)
+        wait { controller.model !== model }
+        settle(0.4)
+        func fills(_ project: Project) -> Bool {
+            guard let page = project.pageSize else { return false }
+            return project.pictures.allSatisfy { abs($0.frame.minX) < 0.5 && abs($0.frame.width - CGFloat(page.x)) < 0.5 && abs($0.frame.height - CGFloat(page.y)) < 0.5 }
+        }
+        check(controller.model.project.paper == .custom && controller.model.project.pages == 2 && fills(controller.model.project), "the pages of a sketch from a PDF are exactly as large as those of the PDF")
+        wait { controller.canvas.picturesAreReady && controller.model.overview.isReady }
+        screenshot(window, "49-book")
+        controller.model.binding(\.paper, "").wrappedValue = .a4
+        check(!fills(controller.model.project), "another paper can be chosen")
+        controller.model.binding(\.paper, "").wrappedValue = .custom
+        check(fills(controller.model.project) && controller.model.isPaged, "and the PDF's own again")
+        // The same in a blank sketch that has pages.
+        library.create(.sketch, in: controller)
+        wait { controller.model.project.pictures.isEmpty }
+        settle(0.3)
+        controller.model.binding(\.paper, "").wrappedValue = .letter
+        controller.model.addPictures([book])
+        wait { !controller.model.project.pictures.isEmpty }
+        check(fills(controller.model.project) && controller.model.project.pages == 2, "adding it to a blank sketch with pages does the same")
+
         // On a page of fixed width.
         library.create(.sketch, in: controller)
-        wait { controller.model !== model }
+        wait { controller.model.project.pictures.isEmpty }
         settle(0.3)
         controller.model.binding(\.paper, "").wrappedValue = .strip
         settle(0.2)

@@ -247,7 +247,7 @@ extension Project {
         // The same starting points as in the shader that draws them.
         var start = SIMD2<Float>.zero
         if kind == .clips { start = aspect.size / 2 }
-        else if let page = paper.pageSize { start.y = (p.y / page.y).rounded(.down) * page.y }
+        else if let page = pageSize { start.y = (p.y / page.y).rounded(.down) * page.y }
         let spacing = max(4, guideSpacing) * (guides == .graph ? 0.2 : 1), q = (p - start) / spacing
         switch guides {
         case .none: return p

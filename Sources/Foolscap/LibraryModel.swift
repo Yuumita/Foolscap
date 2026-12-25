@@ -17,6 +17,9 @@ final class LibraryModel: ObservableObject {
     private weak var renamingWindow: EditorWindowController?
     @Published private(set) var thumbnails: [String: Thumbnail] = [:]
     @Published private(set) var root: URL
+    /// Workspaces in other folders, also those that can't be reached at the moment.
+    private var folders: [LinkedFolder] { didSet { if folders != oldValue { Preferences.write(folders, "linkedFolders") } } }
+    @Published private(set) var missing: [LinkedFolder] = []
 
     struct Thumbnail {
         var modified: Date
@@ -51,15 +54,21 @@ final class LibraryModel: ObservableObject {
 
     private init() {
         var root = Self.defaultRoot
-        if let chosen = UserDefaults.standard.string(forKey: "libraryRoot"), FileManager.default.fileExists(atPath: chosen), !Self.isTesting {
-            root = URL(fileURLWithPath: chosen)
-        }
+        // Even if it isn't there: an empty library in another place would look as if everything was lost.
+        if let chosen = UserDefaults.standard.string(forKey: "libraryRoot"), !Self.isTesting { root = URL(fileURLWithPath: chosen) }
+        else { try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
         self.root = root
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         library = Library(root: root)
+        folders = Preferences.read("linkedFolders") ?? []
         order = UserDefaults.standard.string(forKey: "libraryOrder").flatMap(Library.Order.init) ?? .created
+        locate(elsewhere: true)
         tidy()
         refresh()
+    }
+
+    /// What keeps the library from being shown.
+    var trouble: LibraryFolder.Trouble? {
+        library.isReadable ? nil : FileManager.default.fileExists(atPath: root.path) ? .forbidden : .missing
     }
 
     /// Files whose last save was cut short by a crash, put right when the app starts. Told once.
@@ -79,20 +88,54 @@ final class LibraryModel: ObservableObject {
         self.root = root
         UserDefaults.standard.set(root.path == Self.defaultRoot.path ? nil : root.path, forKey: "libraryRoot")
         library = Library(root: root)
+        locate(elsewhere: true)
         tidy()
         current = nil
         query = ""
         refresh()
     }
 
+    /// The very first start. Tries the folder before anything relies on it.
+    static func start(in folder: URL) -> Error? {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            _ = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            guard FileManager.default.isWritableFile(atPath: folder.path) else { throw Library.LibraryError.notWritable(folder.lastPathComponent) }
+        } catch { return error }
+        if folder.path != defaultRoot.path { UserDefaults.standard.set(folder.path, forKey: "libraryRoot") }
+        return nil
+    }
+
     // MARK: Reading
 
+    /// Finds the linked folders.
+    private func locate(elsewhere: Bool) {
+        var there: [URL] = [], gone: [LinkedFolder] = []
+        for i in folders.indices {
+            var folder = folders[i]
+            let before = folder.path
+            guard let url = folder.find(elsewhere: elsewhere) else { gone.append(folder); continue }
+            there.append(url)
+            guard folder.path != before else { continue }
+            folders[i] = folder
+            library.linkMoved(from: URL(fileURLWithPath: before), to: url)
+            if (current?.id ?? UserDefaults.standard.string(forKey: "workspace")) == before {
+                current = nil
+                UserDefaults.standard.set(url.path, forKey: "workspace")
+            }
+        }
+        if library.linked != there { library.linked = there }
+        if gone != missing { missing = gone }
+    }
+
     /// Reads the folders again. Cheap: names and dates only.
-    func refresh() {
+    /// - Parameter elsewhere: whether to look for linked folders that have been moved.
+    func refresh(elsewhere: Bool = false) {
+        locate(elsewhere: elsewhere)
         var found = library.workspaces()
-        if found.isEmpty, (try? library.createWorkspace("General")) != nil { found = library.workspaces() }
-        let name = current?.name ?? UserDefaults.standard.string(forKey: "workspace")
-        let now = found.first { $0.name == name } ?? found.first
+        if found.isEmpty, library.isReadable, (try? library.createWorkspace("General")) != nil { found = library.workspaces() }
+        let id = current?.id ?? UserDefaults.standard.string(forKey: "workspace")
+        let now = found.first { $0.id == id } ?? found.first
         if found != workspaces { workspaces = found }
         if now != current { current = now }
 
@@ -118,6 +161,12 @@ final class LibraryModel: ObservableObject {
     private var refreshWork: DispatchWorkItem?
 
     func workspaceName(of item: Library.Item) -> String { item.url.deletingLastPathComponent().lastPathComponent }
+
+    /// Its name, and where it is if another one has the same.
+    func title(of workspace: Library.Workspace) -> String {
+        guard workspaces.contains(where: { $0.id != workspace.id && $0.name.caseInsensitiveCompare(workspace.name) == .orderedSame }) else { return workspace.name }
+        return "\(workspace.name) (\(workspace.url.deletingLastPathComponent().lastPathComponent))"
+    }
 
     func contains(_ url: URL?) -> Bool { url.map { library.workspace(containing: $0) != nil } ?? false }
 
@@ -231,6 +280,7 @@ final class LibraryModel: ObservableObject {
 
     /// What to show when the app starts, or when its icon is clicked with no window open.
     func openMostRecent() {
+        guard LibraryFolder.resolve(self) else { return }
         if let last = Preferences.shared.lastOpened, FileManager.default.fileExists(atPath: last) {
             let url = URL(fileURLWithPath: last)
             if let home = library.workspace(containing: url) { select(home) }
@@ -354,14 +404,42 @@ final class LibraryModel: ObservableObject {
 
     func select(_ workspace: Library.Workspace) {
         current = workspace
-        UserDefaults.standard.set(workspace.name, forKey: "workspace")
+        UserDefaults.standard.set(workspace.id, forKey: "workspace")
         query = ""
         refresh()
     }
 
-    func createWorkspace(_ name: String, in window: EditorWindowController?) {
-        do { select(try library.createWorkspace(name)) }
-        catch { report(error, "The workspace can't be made", in: window) }
+    /// - Parameter place: another folder than the library's own.
+    func createWorkspace(_ name: String, at place: URL? = nil, in window: EditorWindowController?) {
+        do {
+            let new = try place.map { try library.createWorkspace(name, in: $0) } ?? library.createWorkspace(name)
+            if new.isLinked { folders.append(LinkedFolder(new.url)) }
+            select(new)
+        } catch { report(error, "The workspace can't be made", in: window) }
+    }
+
+    /// Makes a folder that is already there a workspace.
+    func link(_ url: URL, in window: EditorWindowController?) {
+        do {
+            let new = try library.link(url)
+            if new.isLinked, !folders.contains(where: { $0.path == new.url.path }) { folders.append(LinkedFolder(new.url)) }
+            select(new)
+        } catch { report(error, "This folder can't be a workspace", in: window) }
+    }
+
+    /// Takes a folder off the list. Its files stay, and stay open.
+    func unlink(_ workspace: Library.Workspace, in window: EditorWindowController?) {
+        guard workspace.isLinked else { return }
+        library.unlink(workspace)
+        folders.removeAll { $0.path == workspace.url.path }
+        if current?.id == workspace.id { current = nil }
+        refresh()
+        window?.model.say("“\(workspace.name)” is off the list. Its files are still in \(LibraryFolder.short(workspace.url)).")
+    }
+
+    func forget(_ folder: LinkedFolder) {
+        folders.removeAll { $0 == folder }
+        refresh()
     }
 
     func rename(_ workspace: Library.Workspace, to name: String, in window: EditorWindowController?) {
@@ -378,7 +456,12 @@ final class LibraryModel: ObservableObject {
                 let result = Result { try library.renameWorkspace(workspace, to: name) }
                 DispatchQueue.main.async {
                     switch result {
-                    case .success(let renamed): if self.current?.name == workspace.name { self.select(renamed) } else { self.refresh() }
+                    case .success(let renamed):
+                        if renamed.isLinked {
+                            self.folders = self.folders.map { $0.path == workspace.url.path ? LinkedFolder(renamed.url) : $0 }
+                            library.linkMoved(from: workspace.url, to: renamed.url)
+                        }
+                        if self.current?.id == workspace.id { self.select(renamed) } else { self.refresh() }
                     case .failure(let error): self.report(error, "“\(workspace.name)” can't be renamed", in: window)
                     }
                 }
@@ -398,7 +481,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func trash(_ workspace: Library.Workspace, in window: EditorWindowController?) {
-        guard workspaces.count > 1, let other = workspaces.first(where: { $0 != workspace }) else { return }
+        guard !workspace.isLinked, workspaces.count > 1, let other = workspaces.first(where: { $0 != workspace }) else { return }
         let inside = library.items(in: workspace.url).map(\.url)
         select(other)
         close(inside, replacingWith: items.first?.url) { error in

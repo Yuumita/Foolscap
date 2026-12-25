@@ -1,7 +1,7 @@
 import AppKit
 import FoolscapCore
 
-/// Goes by the end of a file's name alone. macOS may still know these files as those of the app under its old name.
+/// Goes by the end of a file's name alone. macOS may still know these files as those of an earlier version.
 final class DocumentController: NSDocumentController {
     override func typeForContents(of url: URL) throws -> String {
         if let kind = Library.kind(of: url) { return ProjectDocument.typeName(for: kind) }
@@ -37,8 +37,8 @@ final class ProjectDocument: NSDocument {
                 if model?.fileURL != url {
                     let isMoved = model?.fileURL != nil
                     model?.fileURL = url
-                    // Renamed from the title bar or the File menu, so the list doesn't know yet.
-                    if isMoved { DispatchQueue.main.async { LibraryModel.shared.refresh() } }
+                    // Renamed from the title bar or the File menu, or moved in Finder with its folder, so the list doesn't know yet.
+                    if isMoved { DispatchQueue.main.async { LibraryModel.shared.refresh(elsewhere: true) } }
                 }
                 if model?.window != nil { Preferences.shared.lastOpened = url?.path }
             }
@@ -56,7 +56,7 @@ final class ProjectDocument: NSDocument {
         [Self.typeName(for: model.project.kind)]
     }
 
-    /// A file keeps the ending it has, also the one videos had under the app's old name.
+    /// A file keeps the ending it has, also the one videos had before version 0.8.
     override func fileNameExtension(forType typeName: String, saveOperation: NSDocument.SaveOperationType) -> String? {
         if saveOperation != .saveAsOperation, let url = fileURL, let kind = Library.kind(of: url), Self.typeName(for: kind) == typeName { return url.pathExtension }
         return super.fileNameExtension(forType: typeName, saveOperation: saveOperation)

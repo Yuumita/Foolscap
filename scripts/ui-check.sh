@@ -3,7 +3,8 @@
 # Independent parts run side by side, each as an app of its own with separate preferences.
 # Usage: scripts/ui-check.sh <output folder> [parts]
 #   clips fixed sketch pages pictures files upgrade restart   what the app can do
-#   maths                                                     shapes, graphs, symbols and shortcuts
+#   maths straighten                                          shapes, graphs, symbols and shortcuts
+#   folders                                                   the first start, and workspaces in other folders
 #   menus buttons                                             everything that can be clicked, by clicking it
 #   saving surprises stuck steady crash                       nothing gets lost, whatever happens
 #   memory session                                            nothing stays behind in memory
@@ -13,7 +14,7 @@ cd "${0:A:h}/.."
 out=${1:?output folder}
 shift
 parts=($@)
-[[ ${#parts} == 0 ]] && parts=(clips fixed sketch pages pictures files upgrade restart maths menus buttons saving surprises stuck steady crash memory session speed)
+[[ ${#parts} == 0 ]] && parts=(clips fixed sketch pages pictures files upgrade restart maths straighten folders menus buttons saving surprises stuck steady crash memory session speed)
 root=$PWD
 mkdir -p $out
 out=${out:A}

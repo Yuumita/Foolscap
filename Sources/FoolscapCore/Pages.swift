@@ -5,7 +5,7 @@ import simd
 /// Pages of a sketch. They are bands of one tall sheet, so ink never has to know what page it is on.
 /// Rearranging pages moves the ink and pictures in them.
 extension Project {
-    var pageHeight: CGFloat? { kind == .sketch ? paper.pageSize.map { CGFloat($0.y) } : nil }
+    var pageHeight: CGFloat? { kind == .sketch ? pageSize.map { CGFloat($0.y) } : nil }
 
     /// The page a stroke belongs to: the one that holds its middle.
     public func page(of stroke: Stroke) -> Int { page(at: stroke.bounds.midY) }

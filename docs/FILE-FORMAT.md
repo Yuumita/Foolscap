@@ -1,6 +1,6 @@
 # File format
 
-Sketches end in `.sketchpad`, videos in `.foolscap` (`.sketchapp` in files from SketchApp, the app's old name). Both contain a `Project` ([Project.swift](../Sources/FoolscapCore/Project.swift)).
+Sketches end in `.sketchpad`, videos in `.foolscap` (`.sketchapp` before version 0.8). Both contain a `Project` ([Project.swift](../Sources/FoolscapCore/Project.swift)).
 
 ## Layout
 
@@ -23,12 +23,13 @@ only that part again. The `id` of a picture file is the SHA-256 of its content.
 
 | Field | Meaning |
 | --- | --- |
-| `version` | The oldest version of the format that can read this file: 5 with pictures, 4 without. Newer ones are refused with a message |
-| `kind` | `clips` (a video) or `sketch`. Missing in SketchApp 1, which only had videos |
+| `version` | The oldest version of the format that can read this file: 6 with `custom` paper, otherwise 5 with pictures and 4 without. Newer ones are refused with a message |
+| `kind` | `clips` (a video) or `sketch`. Missing in the oldest files, which are all videos |
 | `boards` | Each has `clips`, and each clip has `strokes`. A sketch keeps all its ink in one clip |
 | `pictures` | Sketches only. `file` is the id from the list, `frame` is `[x, y, width, height]` |
 | `aspect`, `export`, `pacing` | Frame, format and motion of a video |
 | `paper`, `stripWidth`, `pageCount`, `pdf` | Pages of a sketch, and how it is exported |
+| `customPage` | `[width, height]` of the pages if `paper` is `custom` |
 | `backdrop`, `customBackdrop`, `guides`, `guideSpacing`, `guideStrength` | Canvas appearance |
 | `exportFolder`, `exports` | Where clips were exported to, and what was exported last. `exportFolder` is a full path |
 | `nextClipNumber` | For naming the next clip |

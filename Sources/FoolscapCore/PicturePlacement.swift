@@ -6,7 +6,7 @@ extension Project {
     private static let gap: CGFloat = 24
 
     /// PDF pages to write on become part of the paper. A single small one, such as a plot, is a picture.
-    public static func areSheets(_ pictures: [PlacedPicture], paperWidth: CGFloat = CGFloat(Paper.a4.pageSize!.x)) -> Bool {
+    public static func areSheets(_ pictures: [PlacedPicture], paperWidth: CGFloat = CGFloat(Paper.a4.standardSize!.x)) -> Bool {
         guard let first = pictures.first, first.file.kind == .pdf, first.isOpaque else { return false }
         return pictures.count > 1 || first.frame.width > paperWidth * 0.6 && first.frame.height > paperWidth * 0.7
     }
@@ -22,7 +22,7 @@ extension Project {
     public mutating func add(sheets: [PlacedPicture], page: Int, spot: CGPoint?, visible: CGRect) -> CGRect {
         guard !sheets.isEmpty else { return .null }
         var added: [PlacedPicture] = []
-        if let size = paper.pageSize {
+        if let size = pageSize {
             let w = CGFloat(size.x), h = CGFloat(size.y), page = max(0, min(pages, page))
             // Starts on this page if nothing is on it yet.
             let isBlank = page < pages && !clips.flatMap(\.strokes).contains { self.page(of: $0) == page } && !pictures.contains { self.page(of: $0) == page }
@@ -86,12 +86,29 @@ extension Project {
         return added.map(\.id)
     }
 
-    /// The paper that suits a PDF best.
-    public static func paper(for sheets: [PlacedPicture]) -> Paper {
-        guard let size = sheets.first?.frame.size, size.height > 0 else { return .a4 }
-        let shape = Float(size.width / size.height)
-        func distance(_ paper: Paper) -> Float { paper.pageSize.map { abs(($0.x / $0.y) / shape - 1) } ?? .infinity }
-        return Paper.allCases.min { distance($0) < distance($1) } ?? .a4
+    /// Gives the sketch pages of exactly the same shape as those of a PDF, so that nothing is left over at the
+    /// sides. If they differ among themselves, the most common ones decide.
+    public mutating func usePages(of sheets: [PlacedPicture]) {
+        var counts: [(size: CGSize, count: Int)] = []
+        for size in sheets.map(\.frame.size) where size.width > 0 && size.height > 0 {
+            if let i = counts.firstIndex(where: { abs($0.size.width - size.width) < 2 && abs($0.size.height - size.height) < 2 }) { counts[i].count += 1 }
+            else { counts.append((size, 1)) }
+        }
+        // The earliest of those that are equally common.
+        guard let most = counts.map(\.count).max(), let size = counts.first(where: { $0.count == most })?.size else { return }
+        let page = SIMD2(Float(size.width), Float(size.height)), shape = page.x / page.y
+        if let standard = Paper.allCases.first(where: { paper in
+            // Within a couple of units at the far edge. PDFs round their sizes to whole points.
+            paper.standardSize.map { abs($0.x / $0.y / shape - 1) < 0.0015 } ?? false
+        }) {
+            paper = standard
+            return
+        }
+        // Slides can be as small as a playing card. The pen would be far too thick on them, and far too thin
+        // on a poster.
+        var scale = max(1, 1000 / min(page.x, page.y))
+        if page.x * scale > 3000 { scale = 3000 / page.x }
+        usePages(of: page * scale)
     }
 }
 

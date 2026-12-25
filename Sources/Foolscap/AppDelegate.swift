@@ -30,10 +30,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if Harness.folder != nil { return true }
         #endif
-        LibraryModel.shared.openMostRecent()
+        // Once the app is up, because it may have to ask something first.
+        DispatchQueue.main.async {
+            if LibraryFolder.isWaiting {
+                LibraryFolder.welcome(standard: LibraryModel.defaultRoot) { LibraryModel.start(in: $0) }
+            }
+            LibraryModel.shared.openMostRecent()
+        }
         return true
     }
-    func applicationDidBecomeActive(_ notification: Notification) { LibraryModel.shared.refresh() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if !LibraryFolder.isWaiting { LibraryModel.shared.refresh(elsewhere: true) }
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         for window in NSApp.windows { (window.windowController as? EditorWindowController)?.canvas.rememberPlace() }
@@ -49,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func newSketch(_ sender: Any?) { LibraryModel.shared.create(.sketch, in: frontWindow) }
     @objc func newSketchFromPDF(_ sender: Any?) { LibraryModel.shared.chooseSketchPDF(in: frontWindow) }
     @objc func newWorkspace(_ sender: Any?) { WorkspacePrompt.create(in: frontWindow) }
+    @objc func addFolder(_ sender: Any?) { WorkspacePrompt.link(in: frontWindow) }
     @objc func showSettings(_ sender: Any?) { SettingsWindowController.shared.show() }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
@@ -100,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("New Sketch", #selector(newSketch(_:)), "n", [.command, .shift]),
             item("New Sketch from PDF…", #selector(newSketchFromPDF(_:))),
             item("New Workspace…", #selector(newWorkspace(_:)), "n", [.command, .option]),
+            item("Add Folder as Workspace…", #selector(addFolder(_:))),
             line(),
             item("Open…", #selector(NSDocumentController.openDocument(_:)), "o"),
             recent,
@@ -139,7 +149,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             entry.tag = i
             // In fives, as in the settings panel.
             return i > 0 && i % 5 == 0 ? [line(), entry] : [entry]
-        } + [line(), item("Snap to Guides", #selector(EditorWindowController.toggleSnapping(_:)))])
+        } + [line(), item("Snap to Guides", #selector(EditorWindowController.toggleSnapping(_:))),
+              item("Straighten What I Draw", #selector(EditorWindowController.toggleStraightening(_:)))])
 
         _ = menu("Clip", [
             item("New Clip", #selector(EditorWindowController.newClip(_:)), "k"),

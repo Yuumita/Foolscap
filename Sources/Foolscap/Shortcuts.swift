@@ -8,7 +8,7 @@ enum Command: String, CaseIterable, Identifiable {
     case line, arrow, doubleArrow, curvedArrow, rectangle, ellipse, triangle, rightTriangle, polygon, angle
     case graph, axes, numberLine, axes3D, grid, brackets, brace, cube, cylinder, sphere
     case newClip, split, fixed
-    case guides, snap, fit, settings, shortcuts
+    case guides, snap, straighten, fit, settings, shortcuts
 
     var id: String { rawValue }
     var shape: ShapeKind? { ShapeKind(rawValue: rawValue) }
@@ -26,6 +26,7 @@ enum Command: String, CaseIterable, Identifiable {
         case .fixed: "Fixed or animated"
         case .guides: "Next guides"
         case .snap: "Snap shapes to the guides"
+        case .straighten: "Straighten what I draw"
         case .fit: "Fit to screen"
         case .settings: "Settings panel"
         case .shortcuts: "List of shortcuts"
@@ -64,7 +65,7 @@ enum Command: String, CaseIterable, Identifiable {
         ("Tools", [.pen, .highlighter, .eraser, .select, .hand]),
         ("Shapes", ShapeKind.allCases.map(\.command)),
         ("Videos", [.newClip, .split, .fixed]),
-        ("View", [.guides, .snap, .fit, .settings, .shortcuts]),
+        ("View", [.guides, .snap, .straighten, .fit, .settings, .shortcuts]),
     ]
 
     /// These always do the same: colours, thickness, and the order of strokes.

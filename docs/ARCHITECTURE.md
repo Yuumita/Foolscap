@@ -25,9 +25,9 @@ Two targets, no dependencies:
 | `PDFExporter` | Vector PDFs and page breaks |
 | `Pictures`, `PictureTiles`, `PicturePlacement` | Pictures and PDF pages under the ink |
 | `Formula`, `Plot`, `Graph` | Formulas to curves |
-| `Library` | Workspaces and files on disk, cleanup after a crash |
+| `Straighten` | Recognises lines and simple shapes drawn by hand |
+| `Library`, `LinkedFolder` | Workspaces and files on disk, cleanup after a crash |
 | `OverviewMap` | Map calculations |
-| `FormerName` | Imports settings and symbols from SketchApp, the app's old name |
 
 ## Foolscap
 
@@ -37,7 +37,7 @@ Two targets, no dependencies:
 | `CanvasView`, `LiveStroke` | Pen input and drawing |
 | `EditorView`, `Inspector`, `TimelinePanel`, `SketchBar`, `LibrarySidebar`, `Overview`, `Shapes` | Panels |
 | `ProjectDocument`, `EditorWindowController`, `SavingTrouble`, `EarlierVersions` | Documents, saving, save errors |
-| `LibraryModel` | Sidebar contents, switching files |
+| `LibraryModel`, `LibraryFolder` | Sidebar contents, switching files, choosing folders |
 | `Preferences`, `SettingsWindow`, `Shortcuts`, `Theme`, `Symbols` | User settings |
 | `Testing/` | UI test harness, debug builds only |
 

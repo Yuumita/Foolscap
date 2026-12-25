@@ -200,8 +200,9 @@ final class EditorModel: ObservableObject {
         let before = Snapshot(project: project, activeClipID: activeClipID, gaps: gaps)
         var after = before
         body(&after.project, &after.gaps)
-        if isPaged || after.project.paper != before.project.paper {
-            if after.project.paper != before.project.paper { after.project.pageCount = 1 }
+        let isRepaged = after.project.pageSize != before.project.pageSize
+        if isPaged || isRepaged {
+            if isRepaged { after.project.pageCount = 1 }
             // A page you have written on stays, even if you rub it all out again.
             after.project.pageCount = after.project.pages
         }
@@ -383,9 +384,48 @@ final class EditorModel: ObservableObject {
 
     func commit(_ stroke: Stroke) { commit([stroke]) }
 
+    /// Puts down what was written, and then straightens it if it was meant to be a line or a simple shape.
+    /// That is a step of its own, so that undoing once brings back the stroke as it was drawn.
+    /// - Parameter unit: how many canvas units a point on the screen is.
+    func write(_ stroke: Stroke, unit: Float) {
+        let neat = Preferences.shared.straightens ? Straighten.straightened(stroke, unit: unit) : nil
+        let landed = commit([stroke])
+        guard let neat, let landed, let drawn = project.clip(landed.clipID)?.strokes[landed.index] else { return }
+        // Everything that happens in one event would be undone together. macOS closes the new group, as it would have the first.
+        if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1 {
+            undoManager.endUndoGrouping()
+            undoManager.beginUndoGrouping()
+        }
+        let new = landing(neat)
+        change("Straighten") { project, gaps in
+            project.updateClip(landed.clipID) { $0.strokes[landed.index] = new }
+            gaps.rename([drawn.id: new.id])
+        }
+        if transport.time != nil { follow(landed.index) }
+        let shown = UserDefaults.standard.integer(forKey: Self.straightenHints)
+        if shown < 3 {
+            UserDefaults.standard.set(shown + 1, forKey: Self.straightenHints)
+            say("Straightened. ⌘Z brings back your own stroke. It can be turned off under Pen.")
+        }
+    }
+    static let straightenHints = "straightenHints"
+
+    /// A stroke the way this file keeps it.
+    private func landing(_ stroke: Stroke) -> Stroke { isSketch ? stroke.settled() : writesFixed ? stroke.fixed(true) : stroke }
+
+    /// Keeps the playhead behind a new stroke so the next one follows it.
+    private func follow(_ index: Int) {
+        guard index < activeTiming.entries.count else { return }
+        let end = activeTiming.entries[index].end
+        transport.time = end + min(0.001, max(0, activeTiming.duration - end) / 2)
+        invalidateCanvas()
+    }
+
     /// Several strokes at once make one undo step, like the shaft and head of an arrow.
-    func commit(_ strokes: [Stroke], name: String = "Write") {
-        let strokes = isSketch ? strokes.map { $0.settled() } : writesFixed ? strokes.map { $0.fixed(true) } : strokes
+    /// - Returns: where the last one ended up.
+    @discardableResult
+    func commit(_ strokes: [Stroke], name: String = "Write") -> (clipID: UUID, index: Int, filledGap: Bool)? {
+        let strokes = strokes.map(landing)
         // Fixed ink has no place in time.
         let index = writesFixed ? nil : insertionIndex
         var landed: (clipID: UUID, index: Int, filledGap: Bool)?
@@ -398,12 +438,8 @@ final class EditorModel: ObservableObject {
                 }
             }
         }
-        if index != nil, let landed, landed.index < activeTiming.entries.count {
-            // Keep the playhead behind the new stroke so the next one follows it.
-            let end = activeTiming.entries[landed.index].end
-            transport.time = end + min(0.001, max(0, activeTiming.duration - end) / 2)
-            invalidateCanvas()
-        }
+        if index != nil, let landed { follow(landed.index) }
+        return landed
     }
 
     func erase(_ ids: Set<UUID>) {
@@ -549,7 +585,7 @@ final class EditorModel: ObservableObject {
 
     // MARK: Pages
 
-    var isPaged: Bool { isSketch && project.paper.pageSize != nil }
+    var isPaged: Bool { isSketch && project.pageSize != nil }
 
     private func changePages(_ name: String, show page: Int, _ body: (inout Project) -> Void) {
         guard isPaged else { return }
@@ -749,6 +785,11 @@ final class EditorModel: ObservableObject {
         tool = .shape
         // Its formula has to be typed somewhere.
         if shape == .graph { showsInspector = true }
+    }
+
+    func toggleStraightening() {
+        Preferences.shared.straightens.toggle()
+        say(Preferences.shared.straightens ? "Lines and simple shapes are straightened" : "Everything stays as you draw it")
     }
 
     func toggleSnapping() {

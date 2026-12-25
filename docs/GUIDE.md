@@ -14,7 +14,15 @@ The sidebar (⌘L) lists your sketches and videos. Click to open, ⌘-click to o
 
 Files are grouped into workspaces. Click the workspace name at the top to switch, add or rename one. Search covers all of them.
 
-Workspaces are normal folders in `Movies/Foolscap Library`. You can pick another folder in Settings (⌘,). To back everything up, copy that folder.
+Workspaces are normal folders in `Movies/Foolscap Library`. The app asks about this folder when you first open it, and you can change it in Settings (⌘,). To back everything up, copy that folder.
+
+A workspace can also be any other folder:
+
+- **Add Folder as Workspace** in the workspace menu uses a folder you already have. Nothing in it is moved.
+- **New Workspace → Other Place** makes a new one somewhere else.
+- **Remove from This List** takes it off the list. The folder and its files stay.
+
+macOS may ask whether Foolscap can use a folder such as Documents. Choose Allow. If you didn't, change it in System Settings → Privacy & Security → Files & Folders.
 
 - Files save automatically.
 - Deleted files go to the Trash.
@@ -40,8 +48,8 @@ Move around by scrolling, by holding Space and dragging, or with the hand tool (
 Drop or paste them onto the canvas, or press **Picture or PDF** (⇧⌘I). Ink is always on top, and the eraser only affects ink.
 
 - Drag a picture to move it, or a corner to resize it.
-- In a sketch with pages, each PDF page gets its own page. On an endless page, PDFs are as wide as the page. A small one-page PDF is treated as a picture.
-- **File → New Sketch from PDF** opens a whole PDF as a new sketch.
+- In a sketch with pages, each PDF page gets its own page. In a blank sketch, the pages take the size of the PDF's. On an endless page, PDFs are as wide as the page. A small one-page PDF is treated as a picture.
+- **File → New Sketch from PDF** opens a whole PDF as a new sketch, with pages of the same shape.
 - PDF pages start out locked, so you can't move them by accident. To unlock one, tap an empty spot on it with Select (S) and press **Unlock**.
 
 The sketch keeps its own copy of the file.
@@ -115,6 +123,7 @@ White ink is the easiest to recolour.
 - **Erase** with E or the pen's side button. It removes whole strokes.
 - **Select** with S, then circle or tap strokes to move, resize, recolour or copy them.
 - **Straighten a line** by holding the pen still at its end, or by holding ⇧ while drawing.
+- **Lines, circles, ellipses, triangles, rectangles and parallelograms** are straightened when you lift the pen, if you draw them in one stroke and larger than handwriting. ⌘Z brings back your own stroke. To turn this off, untick **Straighten what I draw** under Pen.
 
 In videos, the order of strokes matters:
 
@@ -158,7 +167,7 @@ Select ink and press **Keep** to reuse it in other files. Sketches and videos ha
 - **Colours:** right-click a colour to change it. Changes go into your own colour set; the built-in sets stay as they are.
 - **Canvas:** backdrop colour, and dots, lines, grid, graph paper or isometric guides.
 - **Use for new sketches / videos:** makes the current file's settings the default.
-- **Settings window (⌘,):** themes, accent colour, tool bar side, pen pointer, colour sets, map position, and all single-key shortcuts.
+- **Settings window (⌘,):** themes, accent colour, tool bar side, pen pointer, colour sets, map position, library folders, and all single-key shortcuts.
 - **Tab** hides everything except the canvas and a small toolbar.
 
 ## Pen tablet

@@ -6,7 +6,7 @@ Please report vulnerabilities privately with **Report a vulnerability** under th
 
 It doesn't use the network. It reads and writes:
 
-- your library, by default `~/Movies/Foolscap Library`
+- your library, by default `~/Movies/Foolscap Library`, and folders you add as workspaces
 - exported clips and PDFs
 - its settings, and your symbols in `~/Library/Application Support/Foolscap`
 

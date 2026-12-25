@@ -86,6 +86,8 @@ final class Preferences: ObservableObject {
     @Published private(set) var colorSetID: String { didSet { store.set(colorSetID, forKey: "colorSet") } }
     /// Single keys that were changed, by command. An empty one was taken away.
     @Published var keys: [String: String] { didSet { store.set(keys, forKey: "keys") } }
+    /// Turn lines and simple shapes drawn by hand into true ones.
+    @Published var straightens: Bool { didSet { store.set(straightens, forKey: "straightens") } }
     /// Shapes with a button of their own in the tool bar.
     @Published var pinnedShapes: [ShapeKind] { didSet { store.set(pinnedShapes.map(\.rawValue), forKey: "pinnedShapes") } }
     static let mostPinnedShapes = 4
@@ -118,6 +120,7 @@ final class Preferences: ObservableObject {
         showsLibrary = store.object(forKey: "showsLibrary") as? Bool ?? true
         mapPlace = store.string(forKey: "mapPlace").flatMap(MapPlace.init) ?? .library
         flipsPages = store.bool(forKey: "flipsPages")
+        straightens = store.object(forKey: "straightens") as? Bool ?? true
         keys = store.dictionary(forKey: "keys") as? [String: String] ?? [:]
         pinnedShapes = Array((store.stringArray(forKey: "pinnedShapes") ?? []).compactMap(ShapeKind.init).prefix(Self.mostPinnedShapes))
         folded = Set(store.stringArray(forKey: "folded") ?? [])

@@ -62,7 +62,7 @@ public enum PDFExporter {
         let content = project.contentBounds
         guard !content.isNull else { return [] }
 
-        if let size = project.paper.pageSize {
+        if let size = project.pageSize {
             let w = CGFloat(size.x), h = CGFloat(size.y)
             return (0..<project.pages).map { i in
                 let area = CGRect(x: 0, y: CGFloat(i) * h, width: w, height: h)
@@ -78,8 +78,8 @@ public enum PDFExporter {
         }
         let paper: SIMD2<Float>? = switch project.pdf.pages {
         case .single: nil
-        case .a4: Paper.a4.pageSize
-        case .letter: Paper.letter.pageSize
+        case .a4: Paper.a4.standardSize
+        case .letter: Paper.letter.standardSize
         }
         guard let paper else {
             let scale = min(pointsPerUnit, longestSide / max(sheet.width, sheet.height))

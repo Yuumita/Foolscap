@@ -17,6 +17,8 @@ struct InspectorState: Equatable {
     var customBackdrop: InkColor?
     var guideStrength: Float
     var paper: Paper
+    var hasCustomPage: Bool
+    var straightens: Bool
     var stripWidth: Float
     var pdf: PDFSettings
     var guides: Guides
@@ -48,6 +50,8 @@ struct InspectorState: Equatable {
         customBackdrop = model.project.customBackdrop
         guideStrength = model.project.guideStrength
         paper = model.project.paper
+        hasCustomPage = model.project.customPage != nil
+        straightens = Preferences.shared.straightens
         stripWidth = model.project.stripWidth
         pdf = model.project.pdf
         guides = model.project.guides
@@ -153,6 +157,9 @@ struct Inspector: View, Equatable {
                 }
                 Slide("Smoothing", pen(\.smoothing), 0...0.06) { "\(Int($0 / 0.06 * 100))%" }
                     .help("Irons out hand tremor without lag")
+                Toggle("Straighten what I draw", isOn: Binding(get: { state.straightens }, set: { Preferences.shared.straightens = $0 }))
+                    .help(state.tool == .highlighter ? "Large strokes that are almost straight become straight lines."
+                        : "Large lines, circles, triangles and parallelograms become true ones. ⌘Z brings back your own stroke. Handwriting stays as it is.")
             }
             PenMeter(monitor: model.penMonitor)
         }
@@ -226,6 +233,7 @@ struct Inspector: View, Equatable {
                         Text("A4 pages").tag(Paper.a4)
                         Text("Letter pages").tag(Paper.letter)
                         Text("Wide pages").tag(Paper.wide)
+                        if state.hasCustomPage { Text("Pages like the PDF").tag(Paper.custom) }
                     }
                 }
                 .help("An endless page has a fixed width and goes on downwards. Switching only changes the paper: your ink stays where it is.")

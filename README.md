@@ -12,10 +12,11 @@ A sketching and note-taking app for the Mac, made for pen tablets. It can also e
 - Write on pictures and PDFs
 - Pressure, dashed and dotted lines, calligraphy nib, highlighter, your own colour sets
 - 20 shapes, and graphs from formulas
+- Straightens lines, circles, triangles and parallelograms you draw by hand (can be turned off)
 - PDF export
 - Video export: handwriting that draws itself, with the pauses removed. ProRes 4444 or HEVC with transparency, or H.264, up to 4K at 60 fps
 
-Files save automatically to a normal folder. The app doesn't use the network.
+Files save automatically to normal folders of your choice. The app doesn't use the network.
 
 ![A video project](docs/images/video.png)
 
