@@ -1,0 +1,32 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: What this runs on
+        run: |
+          swift --version
+          system_profiler SPDisplaysDataType | head -20
+      - name: Engine tests
+        run: scripts/test.sh
+      - name: Build the app
+        run: scripts/build-app.sh
+      - name: Nothing from the test harness is left in it
+        run: |
+          strings build/Foolscap.app/Contents/MacOS/Foolscap > strings.txt
+          if grep -q FOOLSCAP_HARNESS strings.txt; then exit 1; fi

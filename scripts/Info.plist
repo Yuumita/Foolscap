@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Foolscap</string>
+    <key>CFBundleDisplayName</key><string>Foolscap</string>
+    <key>CFBundleIdentifier</key><string>local.foolscap</string>
+    <key>CFBundleExecutable</key><string>Foolscap</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.8</string>
+    <key>CFBundleVersion</key><string>12</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 The Foolscap contributors. Free software under the GNU GPL, version 3 or later, without any warranty.</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSSupportsAutomaticTermination</key><false/>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Foolscap Video</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>LSItemContentTypes</key><array><string>local.foolscap.video</string><string>local.sketchapp.project</string></array>
+            <key>NSDocumentClass</key><string>ProjectDocument</string>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Foolscap Sketch</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>LSItemContentTypes</key><array><string>local.foolscap.sketch</string><string>local.sketchapp.sketch</string></array>
+            <key>NSDocumentClass</key><string>ProjectDocument</string>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.foolscap.video</string>
+            <key>UTTypeDescription</key><string>Foolscap Video</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>foolscap</string><string>sketchapp</string></array></dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.foolscap.sketch</string>
+            <key>UTTypeDescription</key><string>Foolscap Sketch</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>sketchpad</string></array></dict>
+        </dict>
+    </array>
+    <!-- What the same files were called up to SketchApp 4.1, before the app became Foolscap. -->
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.sketchapp.project</string>
+            <key>UTTypeDescription</key><string>Foolscap Video</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>sketchapp</string></array></dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.sketchapp.sketch</string>
+            <key>UTTypeDescription</key><string>Foolscap Sketch</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>sketchpad</string></array></dict>
+        </dict>
+    </array>
+</dict>
+</plist>

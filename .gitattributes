@@ -1,0 +1,5 @@
+# Saved files are compared byte by byte, so Git must leave them alone.
+*.foolscap binary
+*.sketchapp binary
+*.sketchpad binary
+*.png binary

@@ -1,0 +1,18 @@
+# Built by scripts/build-app.sh and scripts/test.sh
+.build/
+build/
+
+# macOS and editors
+.DS_Store
+.swiftpm/
+*.xcodeproj/
+xcuserdata/
+.vscode/
+.idea/
+
+# Your own drawings and exports, in case you keep them next to the code
+/*.foolscap
+/*.sketchapp
+/*.sketchpad
+/*.mov
+/*.mp4

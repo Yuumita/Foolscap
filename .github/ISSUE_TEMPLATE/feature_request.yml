@@ -1,0 +1,19 @@
+name: An idea
+description: Something you'd like to do and can't
+labels: [idea]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: The task itself, such as "underline a word in the middle of an explanation", tells more than a solution.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make it easier?
