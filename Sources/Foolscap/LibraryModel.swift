@@ -131,6 +131,9 @@ final class LibraryModel: ObservableObject {
     /// Reads the folders again. Cheap: names and dates only.
     /// - Parameter elsewhere: whether to look for linked folders that have been moved.
     func refresh(elsewhere: Bool = false) {
+        #if DEBUG
+        PenActivity.onWork?("library")
+        #endif
         locate(elsewhere: elsewhere)
         var found = library.workspaces()
         if found.isEmpty, library.isReadable, (try? library.createWorkspace("General")) != nil { found = library.workspaces() }
@@ -156,7 +159,8 @@ final class LibraryModel: ObservableObject {
         refreshWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.refresh() }
         refreshWork = work
-        if PenActivity.isWriting { PenActivity.whenResting(after: 0.25, work) } else { work.perform() }
+        // Nobody looks at the list between two words, and reading it takes longer the more files there are.
+        if PenActivity.hasRested(2) { work.perform() } else { PenActivity.whenResting(after: 0.25, for: 2, work) }
     }
     private var refreshWork: DispatchWorkItem?
 

@@ -70,10 +70,15 @@ enum ClipStatus: Equatable {
 final class EditorModel: ObservableObject {
     // MARK: State
 
-    @Published private(set) var project = Project()
+    /// The panels around a sketch show nothing of its ink, so they aren't told when only that has changed.
+    /// Working them out again after every stroke took ten times as long as drawing it.
+    private(set) var project = Project() {
+        willSet { if !isSketch || !newValue.differsOnlyInInk(from: project) { objectWillChange.send() } }
+    }
     @Published private(set) var activeClipID: UUID
     @Published private(set) var selection: Set<UUID> = []
-    @Published private(set) var gaps: [Gap] = []
+    /// Nothing outside the canvas shows them.
+    private(set) var gaps: [Gap] = []
     @Published private(set) var status: [UUID: ClipStatus] = [:]
     @Published private(set) var thumbnails: [UUID: CGImage] = [:]
     @Published var tool: Tool = .pen { didSet { if tool != .select { clearSelection() } } }
@@ -105,6 +110,8 @@ final class EditorModel: ObservableObject {
 
     /// Goes up whenever the canvas might look different.
     private(set) var revision = 0
+    /// Where ink came or went, if nothing else happened between two revisions. The canvas forgets it once it has drawn that.
+    var touched: (from: Int, to: Int, area: CGRect, gone: Set<UUID>)?
     /// Tells the canvas to redraw.
     var canvasNeedsDisplay: () -> Void = {}
     var focusCanvas: () -> Void = {}
@@ -268,6 +275,18 @@ final class EditorModel: ObservableObject {
         canvasNeedsDisplay()
     }
 
+    /// Makes a change that only adds or removes the ink in one area, and says so.
+    private func touching(_ area: CGRect, gone: Set<UUID> = [], _ change: () -> Void) {
+        let before = revision
+        change()
+        guard revision == before + 1 else { return }
+        if let last = touched, last.to == before {
+            touched = (last.from, revision, last.area.union(area), last.gone.union(gone))
+        } else {
+            touched = (before, revision, area, gone)
+        }
+    }
+
     func say(_ text: String, problem: Bool = false) {
         toast = Toast(text: text, isProblem: problem)
     }
@@ -397,9 +416,11 @@ final class EditorModel: ObservableObject {
             undoManager.beginUndoGrouping()
         }
         let new = landing(neat)
-        change("Straighten") { project, gaps in
-            project.updateClip(landed.clipID) { $0.strokes[landed.index] = new }
-            gaps.rename([drawn.id: new.id])
+        touching(drawn.bounds.union(new.bounds)) {
+            change("Straighten") { project, gaps in
+                project.updateClip(landed.clipID) { $0.strokes[landed.index] = new }
+                gaps.rename([drawn.id: new.id])
+            }
         }
         if transport.time != nil { follow(landed.index) }
         let shown = UserDefaults.standard.integer(forKey: Self.straightenHints)
@@ -429,12 +450,14 @@ final class EditorModel: ObservableObject {
         // Fixed ink has no place in time.
         let index = writesFixed ? nil : insertionIndex
         var landed: (clipID: UUID, index: Int, filledGap: Bool)?
-        change(name) {
-            for stroke in strokes {
-                if let last = landed, index != nil || last.filledGap {
-                    landed = $0.insertStroke(stroke, into: last.clipID, at: last.index + 1, gaps: &$1)
-                } else {
-                    landed = $0.insertStroke(stroke, into: activeClipID, at: index, gaps: &$1)
+        touching(strokes.reduce(CGRect.null) { $0.union($1.bounds) }) {
+            change(name) {
+                for stroke in strokes {
+                    if let last = landed, index != nil || last.filledGap {
+                        landed = $0.insertStroke(stroke, into: last.clipID, at: last.index + 1, gaps: &$1)
+                    } else {
+                        landed = $0.insertStroke(stroke, into: activeClipID, at: index, gaps: &$1)
+                    }
                 }
             }
         }
@@ -444,8 +467,9 @@ final class EditorModel: ObservableObject {
 
     func erase(_ ids: Set<UUID>) {
         guard !ids.isEmpty else { return }
-        change("Erase") { $0.eraseStrokes(ids, gaps: &$1) }
-        selection.subtract(ids)
+        let area = activeBoard.clips.reduce(CGRect.null) { $1.strokes.reduce($0) { ids.contains($1.id) ? $0.union($1.bounds) : $0 } }
+        touching(area, gone: ids) { change("Erase") { $0.eraseStrokes(ids, gaps: &$1) } }
+        if !selection.isDisjoint(with: ids) { selection.subtract(ids) }
         if let time = transport.time, time >= activeTiming.duration { transport.time = nil }
     }
 
@@ -950,6 +974,9 @@ final class EditorModel: ObservableObject {
 
     private func refreshAllThumbnails() {
         guard let renderer else { return }
+        #if DEBUG
+        PenActivity.onWork?("page pictures")
+        #endif
         if isSketch {
             overview.refresh(project, renderer: renderer, on: thumbnailQueue)
             return

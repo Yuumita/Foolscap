@@ -199,6 +199,23 @@ import simd
         #expect(p.clips[0].strokes.isEmpty)
     }
 
+    @Test func inkIsToldApartFromEverythingElse() {
+        let before = project([row(), row(y: 300)])
+        func differs(_ change: (inout Project) -> Void) -> Bool {
+            var after = before
+            change(&after)
+            return after != before && after.differsOnlyInInk(from: before)
+        }
+        #expect(before.differsOnlyInInk(from: before))
+        #expect(differs { $0.boards[0].clips[1].strokes.removeLast() })
+        #expect(differs { $0.boards[0].clips[0].strokes += row(y: 600) })
+        #expect(!differs { $0.boards[0].clips[0].name = "Other" })
+        #expect(!differs { $0.boards[0].clips[0].fixedDuration = 2 })
+        #expect(!differs { _ = $0.addClip(after: $0.clips[0].id) })
+        #expect(!differs { $0.pageCount = 3 })
+        #expect(!differs { $0.guides = .graph; $0.boards[0].clips[0].strokes.removeLast() })
+    }
+
     @Test func projectSurvivesSavingAndLoading() throws {
         var p = project([row(), row(y: 300)])
         p.boards[0].clips[1].fixedDuration = 3.5

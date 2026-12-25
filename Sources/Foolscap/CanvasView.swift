@@ -112,6 +112,7 @@ final class CanvasView: NSView {
         if isPlaced, let fit { zoom(to: fit) }
         clampPan()
         updateTrackingAreas()
+        cursorLook = nil
         refreshCursor()
         render()
     }
@@ -519,7 +520,7 @@ final class CanvasView: NSView {
         onTick?(link.timestamp, link.targetTimestamp, needsFrame)
         #endif
         if needsFrame {
-            if hasNewInk { drawAtOnce() } else { render() }
+            if hasNewInk { drawAtOnce() } else { renderWhenPossible() }
         } else if gesture == nil {
             link.isPaused = true
             lastTick = 0
@@ -534,7 +535,7 @@ final class CanvasView: NSView {
         let now = CACurrentMediaTime()
         // A very long stroke takes longer to draw. Leave time to take in what the pen does.
         var wait = lastRender + max(0.008, min(0.016, renderCost * 3)) - now
-        // Asking for a picture to draw in while the screen still has them all would hold everything up.
+        // While the screen still has the last ones, another would only queue up behind them.
         if wait < 0.0005, framesUnderway.withLock({ $0 }) >= 2 {
             if now - lastRender < 0.04 {
                 wait = 0.001
@@ -543,7 +544,7 @@ final class CanvasView: NSView {
                 framesUnderway.withLock { $0 = 0 }
             }
         }
-        guard wait >= 0.0005 else { return render() }
+        guard wait >= 0.0005 else { return renderWhenPossible() }
         drawIsPlanned = true
         let timer = DispatchSource.makeTimerSource(flags: .strict, queue: .main)
         timer.schedule(deadline: .now() + wait, leeway: .nanoseconds(0))
@@ -555,6 +556,27 @@ final class CanvasView: NSView {
         inkTimer = timer
         timer.resume()
     }
+
+    /// Asks the screen for a picture to draw in, and draws once it is there. When the Mac is busy that can
+    /// take a tenth of a second. Waiting for it elsewhere means that the pen is still followed, and that
+    /// the picture shows where the pen is by then.
+    private func renderWhenPossible() {
+        guard !drawableIsAwaited else { return }
+        drawableIsAwaited = true
+        drawableQueue.async { [weak self, metalLayer] in
+            let drawable = metalLayer.nextDrawable()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.drawableIsAwaited = false
+                guard self.needsFrame else { return }
+                // None came. The next refresh of the screen tries again.
+                guard let drawable else { return self.lastRender = CACurrentMediaTime() }
+                self.render(into: drawable)
+            }
+        }
+    }
+    private let drawableQueue = DispatchQueue(label: "drawables", qos: .userInteractive, autoreleaseFrequency: .workItem)
+    private var drawableIsAwaited = false
     private var beforeWaiting: CFRunLoopObserver?
     private var inkTimer: DispatchSourceTimer?
     private var drawIsPlanned = false
@@ -641,9 +663,10 @@ final class CanvasView: NSView {
     #endif
 
     /// Frames can come for minutes without any event in between, and only events clear up behind themselves.
-    private func render() { autoreleasepool { drawFrame() } }
+    /// - Parameter drawable: the picture to draw in. Without one it waits for the screen, for when the view must not lag behind its window.
+    private func render(into drawable: CAMetalDrawable? = nil) { autoreleasepool { drawFrame(into: drawable) } }
 
-    private func drawFrame() {
+    private func drawFrame(into ready: CAMetalDrawable?) {
         let began = CACurrentMediaTime()
         lastRender = began
         defer { renderCost = CACurrentMediaTime() - began }
@@ -665,7 +688,7 @@ final class CanvasView: NSView {
             var waited: TimeInterval = 0
             #endif
             guard let base, let frameTarget, let player, let commands = renderer.queue.makeCommandBuffer(),
-                let drawable = metalLayer.nextDrawable(), drawable.texture.width == width, drawable.texture.height == height
+                let drawable = ready ?? metalLayer.nextDrawable(), drawable.texture.width == width, drawable.texture.height == height
             else {
                 needsFrame = true
                 return
@@ -689,11 +712,15 @@ final class CanvasView: NSView {
                     rows: shownRows, revision: model.revision, viewport: viewport, erasing: erasing,
                     transforming: transform != .identity, completed: model.transport.time.map { model.activeTiming.completed(at: $0) },
                     writesFixed: model.writesFixed)
-                let region = key == baseKey ? nil : regionToFade(from: baseKey, to: key)
+                let region = key == baseKey ? nil : regionToRedraw(from: baseKey, to: key)
                 let scene = editingScene(withSettled: key != baseKey, within: region)
                 if key != baseKey {
                     try renderer.draw(scene.settled, into: base, viewport: viewport, clear: true, region: region, commands: commands)
                     baseKey = key
+                    model.touched = nil
+                    #if DEBUG
+                    if region == nil { redraws.all += 1 } else { redraws.spot += 1 }
+                    #endif
                 }
                 renderer.copy(base, to: frameTarget, commands: commands)
                 try renderer.draw(scene.live, into: frameTarget, viewport: viewport, clear: false, commands: commands)
@@ -737,6 +764,28 @@ final class CanvasView: NSView {
     /// Whether all pictures on screen are as sharp as they get.
     var picturesAreReady: Bool { !needsFrame && pictureTiles?.isReady == true }
     var fadedStrokes: Int { erasing.count }
+    /// How often all settled ink was drawn again, and how often only one spot of it.
+    private(set) var redraws = (all: 0, spot: 0)
+    /// The largest difference between the settled ink as it is, drawn spot by spot, and all of it drawn afresh. 0...255.
+    func worstLeftover() -> Int? {
+        guard let renderer = model.renderer, let base, gesture == nil, baseKey?.revision == model.revision, let commands = renderer.queue.makeCommandBuffer(),
+              let fresh = try? renderer.makeTarget(width: base.width, height: base.height) else { return nil }
+        try? renderer.draw(editingScene(withSettled: true).settled, into: fresh, viewport: viewport, clear: true, commands: commands)
+        let row = base.width * 4, size = row * base.height
+        let buffers = [base, fresh].compactMap { target -> MTLBuffer? in
+            guard let buffer = renderer.device.makeBuffer(length: size, options: .storageModeShared), let blit = commands.makeBlitCommandEncoder() else { return nil }
+            blit.copy(from: target.texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: base.width, height: base.height, depth: 1),
+                      to: buffer, destinationOffset: 0, destinationBytesPerRow: row, destinationBytesPerImage: size)
+            blit.endEncoding()
+            return buffer
+        }
+        commands.commit()
+        commands.waitUntilCompleted()
+        guard buffers.count == 2, commands.error == nil else { return nil }
+        let a = buffers[0].contents().assumingMemoryBound(to: UInt8.self), b = buffers[1].contents().assumingMemoryBound(to: UInt8.self)
+        if memcmp(a, b, size) == 0 { return 0 }
+        return (0..<size).reduce(0) { max($0, abs(Int(a[$1]) - Int(b[$1]))) }
+    }
     /// As if the screen never reported back about frames it was given.
     func loseTrackOfFrames() { framesUnderway.withLock { $0 = 99 } }
     #endif
@@ -781,9 +830,17 @@ final class CanvasView: NSView {
         return style
     }
 
-    /// If all that happened is that the eraser touched more strokes, only their surroundings need drawing.
-    private func regionToFade(from old: BaseKey?, to new: BaseKey) -> CGRect? {
-        guard var same = old, new.erasing.isSuperset(of: same.erasing) else { return nil }
+    /// If all that happened is that ink came or went, or that the eraser touched more of it, only the surroundings need drawing.
+    private func regionToRedraw(from old: BaseKey?, to new: BaseKey) -> CGRect? {
+        guard var same = old else { return nil }
+        if new.revision != same.revision {
+            guard let touched = model.touched, touched.from == same.revision, touched.to == new.revision, !touched.area.isNull,
+                  new.completed == nil, new.erasing.isEmpty, same.erasing.isSubset(of: touched.gone) else { return nil }
+            same.revision = new.revision
+            same.erasing = []
+            return same == new ? touched.area : nil
+        }
+        guard new.erasing.isSuperset(of: same.erasing) else { return nil }
         let touched = new.erasing.subtracting(same.erasing)
         same.erasing = new.erasing
         guard same == new, !touched.isEmpty else { return nil }
@@ -970,18 +1027,33 @@ final class CanvasView: NSView {
     // MARK: Cursor
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: currentCursor)
+        let look = currentCursorLook
+        if look != cursorLook || cursor == nil {
+            cursorLook = look
+            cursor = Self.cursor(look)
+        }
+        addCursorRect(bounds, cursor: cursor ?? .arrow)
     }
 
-    func refreshCursor() { window?.invalidateCursorRects(for: self) }
+    /// Only if it would look different. This is called for every change to the file, and making a new one takes a moment.
+    func refreshCursor() {
+        if currentCursorLook != cursorLook { window?.invalidateCursorRects(for: self) }
+    }
 
-    private var currentCursor: NSCursor {
+    private enum CursorLook: Equatable {
+        case closedHand, openHand, crosshair, arrow
+        case dot(diameter: CGFloat, color: InkColor, opacity: CGFloat, dark: Bool)
+    }
+    private var cursorLook: CursorLook?
+    private var cursor: NSCursor?
+
+    private var currentCursorLook: CursorLook {
         if case .panning = gesture { return .closedHand }
         if spaceIsHeld { return .openHand }
         switch model.tool {
         case .hand: return .openHand
         case .select, .shape: return .crosshair
-        case .eraser: return Self.dotCursor(diameter: 3, color: isDark ? .white : .black, dark: isDark)
+        case .eraser: return .dot(diameter: 3, color: InkColor(hex: isDark ? 0xFFFFFF : 0x000000), opacity: 1, dark: isDark)
         case .pen, .highlighter:
             switch Preferences.shared.pointer {
             case .crosshair: return .crosshair
@@ -989,11 +1061,18 @@ final class CanvasView: NSView {
             case .dot: break
             }
             let width = model.tool == .pen ? model.pen.width : model.pen.highlighterWidth
-            let c = model.color
-            return Self.dotCursor(
-                diameter: max(3, min(60, CGFloat(width) * viewScale)),
-                color: NSColor(srgbRed: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: model.tool == .pen ? 1 : 0.5),
-                dark: isDark)
+            return .dot(diameter: max(3, min(60, CGFloat(width) * viewScale)), color: model.color, opacity: model.tool == .pen ? 1 : 0.5, dark: isDark)
+        }
+    }
+
+    private static func cursor(_ look: CursorLook) -> NSCursor {
+        switch look {
+        case .closedHand: .closedHand
+        case .openHand: .openHand
+        case .crosshair: .crosshair
+        case .arrow: .arrow
+        case .dot(let diameter, let c, let opacity, let dark):
+            dotCursor(diameter: diameter, color: NSColor(srgbRed: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: opacity), dark: dark)
         }
     }
 

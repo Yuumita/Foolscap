@@ -8,13 +8,19 @@ enum PenActivity {
     private static var lastChange: CFTimeInterval = 0
 
     /// Still true between one stroke and the next.
-    static var isWriting: Bool { isDown || CACurrentMediaTime() - lastChange < 0.5 }
+    static var isWriting: Bool { !hasRested(0.5) }
+    static func hasRested(_ seconds: Double) -> Bool { !isDown && CACurrentMediaTime() - lastChange >= seconds }
 
-    /// Runs `work` after `delay`, or as soon after that as the pen rests.
-    static func whenResting(after delay: Double, _ work: DispatchWorkItem) {
+    #if DEBUG
+    /// Told about work that happens beside the writing, to see in timings what gets in its way.
+    static var onWork: ((String) -> Void)?
+    #endif
+
+    /// Runs `work` after `delay`, or as soon after that as the pen has rested for a moment.
+    static func whenResting(after delay: Double, for rest: Double = 0.5, _ work: DispatchWorkItem) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard !work.isCancelled else { return }
-            if isWriting { whenResting(after: 0.25, work) } else { work.perform() }
+            if hasRested(rest) { work.perform() } else { whenResting(after: 0.25, for: rest, work) }
         }
     }
 }

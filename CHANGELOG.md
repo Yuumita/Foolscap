@@ -2,6 +2,11 @@
 
 Files from all earlier versions still open.
 
+## 0.9.2
+
+- Writing no longer freezes for a moment when the screen is slow to take the next frame.
+- Lifting the pen or erasing redraws only that spot, and leaves the panels around a sketch alone.
+
 ## 0.9.1
 
 - Straightening prefers circles, proper rectangles and regular triangles. Circles no longer turn into slanted boxes.

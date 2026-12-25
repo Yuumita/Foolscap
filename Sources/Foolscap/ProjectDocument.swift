@@ -100,8 +100,14 @@ final class ProjectDocument: NSDocument {
     override func save(to url: URL, ofType typeName: String, for operation: NSDocument.SaveOperationType,
                        completionHandler: @escaping (Error?) -> Void) {
         isSaving = true
+        #if DEBUG
+        PenActivity.onWork?("save begins")
+        #endif
         super.save(to: url, ofType: typeName, for: operation) { error in
             completionHandler(error)
+            #if DEBUG
+            PenActivity.onWork?("save ends")
+            #endif
             DispatchQueue.main.async {
                 self.isSaving = false
                 SavingTrouble.shared.note(self, error)

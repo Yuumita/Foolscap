@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import Combine
 import FoolscapCore
 import simd
 
@@ -497,6 +498,61 @@ extension Harness {
         check(model.overview.pages[1].image !== before, "and catch up once it rests")
         model.erase(Set(model.activeClip.strokes.map(\.id)).subtracting(ink))
         settle(0.1)
+    }
+
+    /// After a stroke only its surroundings are drawn again. That must look as if everything had been.
+    func checkSpots(_ controller: EditorWindowController) {
+        for kind in [ProjectKind.sketch, .clips] {
+            LibraryModel.shared.create(kind, in: controller)
+            wait { controller.model.project.kind == kind }
+            settle(0.4)
+            let model = controller.model, canvas = controller.canvas, name = kind == .sketch ? "sketch" : "video"
+            Preferences.shared.straightens = true
+            defer { Preferences.shared.straightens = false }
+            model.tool = .pen
+            write(canvas, "eip+1=0", at: SIMD2(200, 200), height: 160)
+            settle(0.2)
+            var worst: [Int] = [], panels = 0
+            let watcher = model.objectWillChange.sink { panels += 1 }
+            func look() {
+                settle(0.04)
+                wait { canvas.worstLeftover() != nil }
+                worst.append(canvas.worstLeftover() ?? 999)
+            }
+            look()
+            let before = canvas.redraws
+            for i in 0..<6 {
+                let y = 230 + Float(i) * 25
+                draw(canvas, [SIMD2(180, y), SIMD2(500, y + 40), SIMD2(900, y - 30)])
+                look()
+            }
+            if kind == .sketch { check(panels == 0, "writing in a sketch doesn't bother the panels around it (\(panels) times)") }
+            watcher.cancel()
+            model.tool = .highlighter
+            draw(canvas, [SIMD2(150, 300), SIMD2(500, 310), SIMD2(1000, 290)])
+            look()
+            model.tool = .pen
+            model.pick(EditorModel.palette[3].color)
+            draw(canvas, (0...30).map { SIMD2(500 + 140 * cosf(Float($0) * 0.21), 320 + 130 * sinf(Float($0) * 0.21)) })
+            look()
+            check(model.undoManager?.undoActionName == "Straighten", "a circle across them is straightened")
+            model.tool = .eraser
+            draw(canvas, [SIMD2(300, 180), SIMD2(310, 450)])
+            look()
+            let after = canvas.redraws
+            check(after.all == before.all && after.spot >= before.spot + 9, "in a \(name), a stroke only redraws its spot (\(after.spot - before.spot) spots, everything \(after.all - before.all) times)")
+            model.undoManager?.undo()
+            look()
+            model.tool = .pen
+            draw(canvas, [SIMD2(180, 500), SIMD2(700, 200)])
+            canvas.scroll(by: CGPoint(x: -30, y: -20))
+            look()
+            draw(canvas, [SIMD2(180, 520), SIMD2(700, 240)])
+            model.undoManager?.undo()
+            draw(canvas, [SIMD2(180, 540), SIMD2(700, 260)])
+            look()
+            check(worst.allSatisfy { $0 == 0 }, "and nothing is left behind (\(worst))")
+        }
     }
 
     func checkBareCanvas(_ controller: EditorWindowController, _ window: NSWindow) {

@@ -393,6 +393,9 @@ final class MapView: NSView {
         let items = model.activeBoard.clips.flatMap(\.strokes).filter { $0.bounds.intersects(region) }.map { InkItem($0) }
         let pictures = model.project.pictures.filter { $0.frame.intersects(region) }
         isDrawing = true
+        #if DEBUG
+        PenActivity.onWork?("map")
+        #endif
         model.thumbnailQueue.async { [weak self] in
             let image = try? renderer.image(
                 of: items, pictures: pictures, width: width, height: height,

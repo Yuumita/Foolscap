@@ -204,7 +204,7 @@ final class Harness {
         model.dimsOtherClips = true
         settle(0.5)
 
-        if ["lag", "erase", "paper"].contains(Self.mode) {
+        if ["lag", "erase", "paper", "steadywriting"].contains(Self.mode) {
             Task { @MainActor in await self.measureLag(controller, window) }
             return
         }
@@ -217,6 +217,7 @@ final class Harness {
         if Self.mode == "sketch" {
             write(canvas, "e+1=0", at: SIMD2(330, 260), height: 190)
             checkLibraryAndSketches(document, controller, window)
+            checkSpots(controller)
             return finish()
         }
         if Self.mode == "fixed" {

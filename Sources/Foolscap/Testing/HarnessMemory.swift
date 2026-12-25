@@ -244,7 +244,8 @@ extension Harness {
                 _ = library.create(.sketch, in: controller)
                 await until(3) { controller.model.isSketch }
                 scribble(controller.canvas, 100)
-                await rest(1.5)
+                // The list of files is read once more after two seconds of rest.
+                await rest(3.5)
             }
             let before = cost()
             await rest(2)

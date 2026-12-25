@@ -405,6 +405,16 @@ public struct Project: Codable, Equatable {
         }
     }
 
+    /// Whether the strokes are all that is different: every setting, picture and clip is the same.
+    public func differsOnlyInInk(from other: Project) -> Bool {
+        func bare(_ project: Project) -> [Board] {
+            project.boards.map { Board(id: $0.id, clips: $0.clips.map { Clip(id: $0.id, name: $0.name, fixedDuration: $0.fixedDuration) }) }
+        }
+        var same = self
+        same.boards = other.boards
+        return same == other && bare(self) == bare(other)
+    }
+
     public var backdropColor: InkColor { customBackdrop ?? backdrop.color }
     public var hasDarkBackdrop: Bool { backdropColor.brightness < 0.5 }
 

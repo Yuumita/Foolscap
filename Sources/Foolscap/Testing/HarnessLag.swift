@@ -75,7 +75,7 @@ extension Harness {
 
         /// `atOnce` hands every sample over the moment it is made. Otherwise they go through the app's queue
         /// of events, which for made up events passes them on once per refresh of the screen.
-        func measure(_ title: String, _ paths: [[SIMD2<Float>]], pace: Float = 700, lift: Double = 0.13, atOnce: Bool = true, hover: Bool = false) async {
+        func measure(_ title: String, _ paths: [[SIMD2<Float>]], pace: Float = 700, lift: Double = 0.13, rest: Double = 0, atOnce: Bool = true, hover: Bool = false) async {
             let canvas = controller.canvas
             await pause(1)
             frames = []
@@ -100,10 +100,14 @@ extension Harness {
                 }
             }
             CFRunLoopAddObserver(CFRunLoopGetMain(), watcher, .commonModes)
+            PenActivity.onWork = { what in
+                let now = CACurrentMediaTime()
+                DispatchQueue.main.async { timeline.append((now, "* " + what)) }
+            }
             handled = { timeline.append((CACurrentMediaTime(), String(format: "event %.1f old", (CACurrentMediaTime() - $0) * 1000))) }
             var plan: [Double] = [], ends: [Double] = []
             var clock = 0.05
-            for path in paths {
+            for (number, path) in paths.enumerated() {
                 let seconds = Double(max(0.1, length(path) / pace)), n = Int(seconds * 240)
                 for i in 0...n {
                     let u = Double(i) / Double(n), p = along(path, Float(u)), force = pressure(u, i)
@@ -118,7 +122,8 @@ extension Harness {
                     clock += 1 / 240
                 }
                 ends.append(clock)
-                clock += lift
+                // Now and then the hand moves on to the next word.
+                clock += rest > 0 && number % 5 == 4 ? rest : lift
             }
             let started = CACurrentMediaTime()
             // The tablet: a thread of its own that keeps time whatever the app is doing.
@@ -142,6 +147,7 @@ extension Harness {
             canvas.onFrame = nil
             canvas.onTick = nil
             InkRenderer.onStill = nil
+            PenActivity.onWork = nil
             CFRunLoopRemoveObserver(CFRunLoopGetMain(), watcher, .commonModes)
             timeline += lock.withLock { stills }
             for f in lock.withLock({ frames }) {
@@ -262,6 +268,18 @@ extension Harness {
                         (0...24).map { SIMD2(90 + 1200 * Float($0) / 24, top + 128 * Float(line) + ($0 % 2 == 0 ? 20 : 60)) }
                     }, pace: 1100)
                 }
+            }
+            return finish()
+        }
+        if Self.mode == "steadywriting" {
+            // Long enough for the app to save, and to bring its small pictures up to date, in between.
+            NSDocumentController.shared.autosavingDelay = 3
+            Preferences.shared.straightens = true
+            _ = await sketch(.strip, 30)
+            await measure("warming up", here(4))
+            for paper in [Paper.strip, .letter] {
+                _ = await sketch(paper, 3000)
+                await measure("steady writing, \(paper.rawValue), 3000 strokes", here(60, height: 60), rest: 0.65)
             }
             return finish()
         }

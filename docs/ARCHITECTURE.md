@@ -11,7 +11,7 @@ Two targets, no dependencies:
 - **Ink is geometry.** A stroke is a chain of round-capped capsules (`StrokeGeometry`). The screen, video frames and thumbnails use the same Metal renderer. PDFs use the same geometry as outlines.
 - **A clip is a function of time.** `ClipTiming` places strokes end to end, without pauses, and says how much of each is drawn at time *t*. Preview and export both use it.
 - **Sketches don't store timing.** This keeps long sketches small. It's also why ink can't be copied between sketches and videos.
-- **Writing has priority.** While the pen is down, only the current stroke is redrawn. Thumbnails, the map and saving wait until the pen rests (`PenActivity`).
+- **Writing has priority.** While the pen is down, only the current stroke is redrawn, and after it only its surroundings. The main thread never waits for the screen while you write. Thumbnails, the map and the file list wait until the pen rests (`PenActivity`), and files are written in the background.
 
 ## FoolscapCore
 
