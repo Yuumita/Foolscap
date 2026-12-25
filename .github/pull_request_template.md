@@ -1,6 +1,6 @@
-## What changes for the person using the app
+## What changes for users
 
-## How you checked it
+## Testing
 
 - [ ] `scripts/test.sh` passes
 - [ ] `scripts/ui-check.sh <folder>` passes, at least the parts this touches

@@ -1,6 +1,6 @@
 # File format
 
-Sketches end in `.sketchpad`, videos in `.foolscap`. When the app was called SketchApp, up to its version 4.1, videos ended in `.sketchapp`; those still open and keep their name. Both hold a `Project` ([Project.swift](../Sources/FoolscapCore/Project.swift)).
+Sketches end in `.sketchpad`, videos in `.foolscap` (`.sketchapp` in files from SketchApp, the app's old name). Both contain a `Project` ([Project.swift](../Sources/FoolscapCore/Project.swift)).
 
 ## Layout
 
@@ -29,7 +29,7 @@ only that part again. The `id` of a picture file is the SHA-256 of its content.
 | `pictures` | Sketches only. `file` is the id from the list, `frame` is `[x, y, width, height]` |
 | `aspect`, `export`, `pacing` | Frame, format and motion of a video |
 | `paper`, `stripWidth`, `pageCount`, `pdf` | Pages of a sketch, and how it is exported |
-| `backdrop`, `customBackdrop`, `guides`, `guideSpacing`, `guideStrength` | What the canvas looks like |
+| `backdrop`, `customBackdrop`, `guides`, `guideSpacing`, `guideStrength` | Canvas appearance |
 | `exportFolder`, `exports` | Where clips were exported to, and what was exported last. `exportFolder` is a full path |
 | `nextClipNumber` | For naming the next clip |
 
@@ -53,7 +53,7 @@ Points are 32-bit little-endian floats, packed and written as Base64. A stroke h
 
 ## Rules
 
-- **Old files open for ever, unchanged.** New fields are optional and have a default. `CompatibilityTests` holds files from earlier versions to this.
+- **Old files must open unchanged.** New fields are optional and have a default. `CompatibilityTests` checks this with files from earlier versions.
 - **Raise the version only when older apps would lose something** by opening and saving the file.
-- **Reading never crashes.** Impossible numbers are brought back into the limits in [Limits.swift](../Sources/FoolscapCore/Limits.swift), impossible points are left out,
+- **Reading never crashes.** Impossible numbers are clamped to the limits in [Limits.swift](../Sources/FoolscapCore/Limits.swift), impossible points are left out,
   and files that can't be understood are refused and left alone. `DamagedFileTests` checks this.

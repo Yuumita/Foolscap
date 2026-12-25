@@ -1,20 +1,15 @@
 # Security
 
-Foolscap doesn't use the network. It reads and writes:
+Please report vulnerabilities privately with **Report a vulnerability** under the repository's Security tab, not in a public issue. Say what you did and what happened, and attach the file if there is one. Only the latest version gets fixes.
+
+## What the app accesses
+
+It doesn't use the network. It reads and writes:
 
 - your library, by default `~/Movies/Foolscap Library`
-- exported clips and PDFs, where you put them
+- exported clips and PDFs
 - its settings, and your symbols in `~/Library/Application Support/Foolscap`
 
-The likeliest way to attack it is a file made on purpose: a `.foolscap` or `.sketchpad` file, or a picture or PDF added
-to a sketch. Whatever is in a file, opening it must not crash the app or touch anything else. `DamagedFileTests` checks this.
+The most likely attack is a malicious `.foolscap` or `.sketchpad` file, picture or PDF. `DamagedFileTests` checks that damaged project files can't crash the app.
 
-## If you find a hole
-
-Please don't open a public issue. Use **Report a vulnerability** under the repository's Security tab. Say what you did,
-what happened, and attach the file if there is one. Only the latest version gets fixes.
-
-## What is in your files
-
-A video file remembers the full path of its export folder, which contains your macOS user name. Sketches don't. Keep that in
-mind before you publish one.
+Video files contain the full path of their export folder, including your macOS user name.
