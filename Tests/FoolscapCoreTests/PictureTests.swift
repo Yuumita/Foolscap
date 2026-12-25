@@ -171,7 +171,7 @@ private func near(_ a: [Int], _ b: [Int], _ tolerance: Int = 24) -> Bool { zip(a
         return try #require(CGContext.ink(width: width, height: height, data: &bytes)?.makeImage())
     }
 
-    @MainActor @Test func aPageLooksTheSameHoweverItIsPutTogether() async throws {
+    @MainActor @Test(.needsGPU) func aPageLooksTheSameHoweverItIsPutTogether() async throws {
         let renderer = try InkRenderer.make(), tiles = PictureTiles(device: renderer.device)
         // Fine lines everywhere, so that any shift or seam shows. Square, to come out at whole pixels. No
         // slanted lines: macOS smooths those a little differently depending on where a drawing starts.
@@ -210,7 +210,7 @@ private func near(_ a: [Int], _ b: [Int], _ tolerance: Int = 24) -> Bool { zip(a
         }
     }
 
-    @MainActor @Test func onlyWhatIsSeenIsDrawnAndKept() async throws {
+    @MainActor @Test(.needsGPU) func onlyWhatIsSeenIsDrawnAndKept() async throws {
         let renderer = try InkRenderer.make(), tiles = PictureTiles(device: renderer.device)
         let pages = try PictureFile(reading: pdf(pages: 200)).pictures()
         var p = sketch(.strip)
@@ -224,7 +224,7 @@ private func near(_ a: [Int], _ b: [Int], _ tolerance: Int = 24) -> Bool { zip(a
         #expect(near(color(try await screen(p.pictures, Viewport(scale: 1), 1600, 1200, tiles: tiles, renderer: renderer), 0.5, 0.01), [255, 255, 255]))
     }
 
-    @MainActor @Test func imagesAreNeverMadeLargerThanTheyAre() async throws {
+    @MainActor @Test(.needsGPU) func imagesAreNeverMadeLargerThanTheyAre() async throws {
         #expect(PictureTiles.side(for: 3000, detail: 800) == 800)
         #expect(PictureTiles.side(for: 100, detail: 800) == 256)
         #expect(PictureTiles.side(for: 1000, detail: 4000) >= 1000)
@@ -236,7 +236,7 @@ private func near(_ a: [Int], _ b: [Int], _ tolerance: Int = 24) -> Bool { zip(a
         #expect(tiles.bytesForTesting == 300 * 200 * 4)
     }
 
-    @Test func inkLiesOnTop() throws {
+    @Test(.needsGPU) func inkLiesOnTop() throws {
         let renderer = try InkRenderer.make()
         var photo = try PictureFile(reading: image(200, 200)).pictures()[0]
         photo.frame = CGRect(x: 50, y: 50, width: 100, height: 100)

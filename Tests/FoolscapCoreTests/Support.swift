@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import simd
+import Testing
 
 @testable import FoolscapCore
 
@@ -27,6 +28,17 @@ func project(_ clips: [[Stroke]]) -> Project {
     p.nextClipNumber = clips.count + 1
     return p
 }
+
+extension Trait where Self == ConditionTrait {
+    /// GitHub's Macs are virtual, without the graphics processor that drawing needs. Everything else can be tested there.
+    static var needsGPU: Self { .enabled(if: hasGPU, "This Mac has no graphics processor that can draw ink.") }
+}
+
+/// Only a missing one is an excuse. Anything else that goes wrong should fail a test.
+private let hasGPU: Bool = {
+    do { _ = try InkRenderer.make() } catch InkError.noGPU { return false } catch {}
+    return true
+}()
 
 /// The seconds of work something takes. Unlike the time on the clock, it is the same on a busy computer.
 func work(_ body: () throws -> Void) rethrows -> Double {

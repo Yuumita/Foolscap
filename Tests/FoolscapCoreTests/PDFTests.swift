@@ -29,7 +29,7 @@ import simd
         return Pixels(context.makeImage()!)
     }
 
-    @Test func pdfInkMatchesTheScreen() throws {
+    @Test(.needsGPU) func pdfInkMatchesTheScreen() throws {
         // The same board through the GPU and through the PDF, compared pixel by pixel.
         var curve: [InkPoint] = []
         for i in 0...300 {

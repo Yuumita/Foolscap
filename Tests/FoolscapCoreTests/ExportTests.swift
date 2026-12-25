@@ -6,7 +6,7 @@ import simd
 
 @testable import FoolscapCore
 
-@Suite struct ExportTests {
+@Suite(.needsGPU) struct ExportTests {
     let renderer = try! InkRenderer.make()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sketch-export-\(UUID().uuidString)")
 

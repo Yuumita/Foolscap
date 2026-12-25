@@ -156,7 +156,7 @@ extension Harness {
         // A video from when the app was called SketchApp is saved where it is, under the name it has.
         if let workspace = library.current?.url, let project = onDisk(URL(fileURLWithPath: ProcessInfo.processInfo.environment["FOOLSCAP_FIXTURE"] ?? "")) {
             let old = workspace.appendingPathComponent("Euler.sketchapp")
-            try? ProjectFile.write(project, to: old)
+            _ = try? ProjectFile.write(project, to: old)
             var opened: ProjectDocument?
             library.open(old, in: front, then: { opened = $0 })
             wait { opened != nil }

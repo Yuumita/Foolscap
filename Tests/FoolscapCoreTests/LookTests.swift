@@ -6,7 +6,7 @@ import simd
 
 @testable import FoolscapCore
 
-@Suite struct LookTests {
+@Suite(.needsGPU) struct LookTests {
     let renderer = try! InkRenderer.make()
 
     func render(_ stroke: Stroke, _ size: Int = 400) throws -> Pixels {

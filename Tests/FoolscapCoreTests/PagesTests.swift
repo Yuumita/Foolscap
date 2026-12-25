@@ -135,7 +135,7 @@ import simd
         #expect(p.clips[0].strokes.map(\.color) == [mine, red])
     }
 
-    @Test func paperEndsAfterTheLastPage() throws {
+    @Test(.needsGPU) func paperEndsAfterTheLastPage() throws {
         // Reads the picture back through the same pass that draws the screen.
         let renderer = try InkRenderer.make()
         func look(_ range: (Float, Float, Float), _ y: Int) throws -> Int {
@@ -194,7 +194,7 @@ import simd
         #expect(empty.window.contains(visible))
     }
 
-    @Test func tinyOverviewsStillShowTheInk() throws {
+    @Test(.needsGPU) func tinyOverviewsStillShowTheInk() throws {
         let renderer = try InkRenderer.make()
         let ink = [InkItem(line(SIMD2(0, 1000), SIMD2(4000, 1000), width: 4))]
         func brightest(_ thinnest: Float) throws -> Int {

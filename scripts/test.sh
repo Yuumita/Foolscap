@@ -8,7 +8,7 @@ set -u
 cd "${0:A:h}/.."
 
 suites=($@)
-[[ $# == 0 ]] && suites=($(grep -ho '@Suite struct [A-Za-z0-9]*' Tests/FoolscapCoreTests/*.swift | awk '{ print $3 }'))
+[[ $# == 0 ]] && suites=($(grep -hoE '@Suite.* struct [A-Za-z0-9]+' Tests/FoolscapCoreTests/*.swift | awk '{ print $NF }'))
 
 dev=$(xcode-select -p)
 frameworks=$dev/Library/Developer/Frameworks

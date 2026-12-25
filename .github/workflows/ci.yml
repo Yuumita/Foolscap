@@ -18,10 +18,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - name: What this runs on
-        run: |
-          swift --version
-          system_profiler SPDisplaysDataType | head -20
+      - name: Swift version
+        run: swift --version
+      # These Macs have no graphics processor that can draw ink, so tests that draw or export video are skipped.
       - name: Engine tests
         run: scripts/test.sh
       - name: Build the app

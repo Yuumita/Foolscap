@@ -25,7 +25,8 @@ A debug build has its own settings and its own library, so you can't damage your
 | `scripts/ui-check.sh <folder> [parts]` | The app tests itself with pen input and clicks, and leaves screenshots and reports in the folder. A few minutes. Best not to use the Mac meanwhile |
 | `scripts/profile.sh <folder> [speed\|lag\|erase\|paper]` | Timings. Run it before and after anything that touches writing, erasing or drawing |
 
-GitHub runs the engine tests and builds the app. It can't run the window checks, so please do.
+GitHub builds the app and runs the engine tests, except those that draw or export video: its Macs have no graphics processor for that.
+It can't run the window checks either. So please run both yourself.
 
 ## What matters here
 
