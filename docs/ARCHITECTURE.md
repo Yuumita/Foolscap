@@ -25,7 +25,7 @@ Two targets, no dependencies:
 | `PDFExporter` | Vector PDFs and page breaks |
 | `Pictures`, `PictureTiles`, `PicturePlacement` | Pictures and PDF pages under the ink |
 | `Formula`, `Plot`, `Graph` | Formulas to curves |
-| `Straighten` | Recognises lines and simple shapes drawn by hand |
+| `Straighten`, `ShapeRecognition` | Recognises lines and simple shapes drawn by hand |
 | `Library`, `LinkedFolder` | Workspaces and files on disk, cleanup after a crash |
 | `OverviewMap` | Map calculations |
 

@@ -2,6 +2,12 @@
 
 Files from all earlier versions still open.
 
+## 0.9.1
+
+- Straightening prefers circles, proper rectangles and regular triangles. Circles no longer turn into slanted boxes.
+- Straightened shapes are the same as those from the shape tool.
+- Its sensitivity can be set.
+
 ## 0.9
 
 - Lines, circles, triangles and parallelograms drawn by hand are straightened. Can be turned off.

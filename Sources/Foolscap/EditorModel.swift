@@ -388,7 +388,7 @@ final class EditorModel: ObservableObject {
     /// That is a step of its own, so that undoing once brings back the stroke as it was drawn.
     /// - Parameter unit: how many canvas units a point on the screen is.
     func write(_ stroke: Stroke, unit: Float) {
-        let neat = Preferences.shared.straightens ? Straighten.straightened(stroke, unit: unit) : nil
+        let neat = Preferences.shared.straightens ? Straighten.straightened(stroke, unit: unit, sensitivity: Preferences.shared.sensitivity) : nil
         let landed = commit([stroke])
         guard let neat, let landed, let drawn = project.clip(landed.clipID)?.strokes[landed.index] else { return }
         // Everything that happens in one event would be undone together. macOS closes the new group, as it would have the first.
@@ -405,7 +405,7 @@ final class EditorModel: ObservableObject {
         let shown = UserDefaults.standard.integer(forKey: Self.straightenHints)
         if shown < 3 {
             UserDefaults.standard.set(shown + 1, forKey: Self.straightenHints)
-            say("Straightened. ⌘Z brings back your own stroke. It can be turned off under Pen.")
+            say("Straightened. ⌘Z brings back your own stroke. Sensitivity and off switch are under Pen.")
         }
     }
     static let straightenHints = "straightenHints"

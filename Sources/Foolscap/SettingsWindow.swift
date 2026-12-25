@@ -101,9 +101,14 @@ struct SettingsView: View {
                 }
             }
             Row("Lines and shapes") {
-                Picker("", selection: $preferences.straightens) {
-                    Text("Straighten what I draw").tag(true)
-                    Text("Leave as drawn").tag(false)
+                Picker("", selection: Binding(get: { preferences.straightens ? preferences.sensitivity : nil }, set: { choice in
+                    preferences.straightens = choice != nil
+                    if let choice { preferences.sensitivity = choice }
+                })) {
+                    Text("Straighten large, clear ones").tag(Straighten.Sensitivity?.some(.low))
+                    Text("Straighten what I draw").tag(Straighten.Sensitivity?.some(.medium))
+                    Text("Straighten small ones too").tag(Straighten.Sensitivity?.some(.high))
+                    Text("Leave as drawn").tag(Straighten.Sensitivity?.none)
                 }
             }
             Row("Map and pages") {

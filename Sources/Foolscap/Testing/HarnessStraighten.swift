@@ -62,6 +62,7 @@ extension Harness {
             }),
             (0.1, {
                 self.check(strokes.count == 2 && roundness(strokes.last) < 1.5, "a circle becomes round (off by \(roundness(strokes.last)))")
+                self.check(strokes.last.map { s in s.pressureResponse == 0 && s.smoothing == 0 && s.points.allSatisfy { $0.p == 0.5 } } == true, "and is the same as one from the shape tool")
                 hand([SIMD2(900, 350), SIMD2(1100, 640), SIMD2(760, 650), SIMD2(900, 350)])
             }),
             (0.1, {
@@ -124,6 +125,21 @@ extension Harness {
                 hand([middle + SIMD2(-300, 250), middle + SIMD2(300, 256)])
                 self.check(strokes.count == switched + 1 && !isLevel(strokes.last), "and then nothing is straightened")
                 self.screenshot(window, "61-straightened-sketch")
+                preferences.straightens = true
+                self.settle(0.2)
+                self.readTheWindow()
+                self.check(self.find("Sensitivity", in: window) != nil, "the sensitivity is next to it")
+                preferences.sensitivity = .low
+                switched = strokes.count
+                circle(middle + SIMD2(0, -200), 50 / Float(canvas.viewScale))
+            }),
+            (0.1, {
+                self.check(strokes.count == switched + 1 && roundness(strokes.last) > 1.5, "low leaves small circles alone")
+                preferences.sensitivity = .medium
+                circle(canvas.visibleArea.middle + SIMD2(0, -200), 50 / Float(canvas.viewScale))
+            }),
+            (0.1, {
+                self.check(strokes.count == switched + 2 && roundness(strokes.last) < 1.5, "medium makes them round")
                 self.finish()
             }),
         ])

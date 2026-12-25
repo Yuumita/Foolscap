@@ -19,6 +19,7 @@ struct InspectorState: Equatable {
     var paper: Paper
     var hasCustomPage: Bool
     var straightens: Bool
+    var sensitivity: Straighten.Sensitivity
     var stripWidth: Float
     var pdf: PDFSettings
     var guides: Guides
@@ -52,6 +53,7 @@ struct InspectorState: Equatable {
         paper = model.project.paper
         hasCustomPage = model.project.customPage != nil
         straightens = Preferences.shared.straightens
+        sensitivity = Preferences.shared.sensitivity
         stripWidth = model.project.stripWidth
         pdf = model.project.pdf
         guides = model.project.guides
@@ -160,6 +162,14 @@ struct Inspector: View, Equatable {
                 Toggle("Straighten what I draw", isOn: Binding(get: { state.straightens }, set: { Preferences.shared.straightens = $0 }))
                     .help(state.tool == .highlighter ? "Large strokes that are almost straight become straight lines."
                         : "Large lines, circles, triangles and parallelograms become true ones. ⌘Z brings back your own stroke. Handwriting stays as it is.")
+                if state.straightens {
+                    Row("Sensitivity") {
+                        Picker("", selection: Binding(get: { state.sensitivity }, set: { Preferences.shared.sensitivity = $0 })) {
+                            ForEach(Straighten.Sensitivity.allCases) { Text($0.rawValue.capitalized).tag($0) }
+                        }
+                    }
+                    .help("Low only straightens large, clear shapes. High also takes small and careless ones, and sometimes a letter.")
+                }
             }
             PenMeter(monitor: model.penMonitor)
         }

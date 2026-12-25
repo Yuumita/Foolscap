@@ -96,11 +96,11 @@ extension Harness {
         let moved = place.appendingPathComponent("Archive/Mathematics")
         try? files.createDirectory(at: moved.deletingLastPathComponent(), withIntermediateDirectories: true)
         // Finder tells whoever has something open in there.
-        let finder = NSFileCoordinator()
         var isMoved = false
-        DispatchQueue.global().async { [finder] in
+        DispatchQueue.global().async {
+            let finder = NSFileCoordinator()
             finder.coordinate(writingItemAt: maths, options: .forMoving, writingItemAt: moved, options: [], error: nil) { from, to in
-                try? files.moveItem(at: from, to: to)
+                try? FileManager.default.moveItem(at: from, to: to)
                 finder.item(at: from, didMoveTo: to)
             }
             DispatchQueue.main.async { isMoved = true }

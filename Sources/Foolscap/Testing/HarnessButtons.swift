@@ -578,6 +578,15 @@ extension Harness {
             choose(["Delete Page"], at: number.center, in: window, right: false)
             check(model.project.pages == 3, "the page number has the same menu")
         } else { check(false, "the page number is a menu") }
+        preferences.straightens = true
+        settle(0.2)
+        model.tool = .pen
+        settle(0.2)
+        // The row, with the menu at its end.
+        if let row = find("Sensitivity", role: .group, in: window)?.frame { choose(["High"], at: NSPoint(x: row.maxX - 30, y: row.midY), in: window, right: false) }
+        check(preferences.sensitivity == .high, "the sensitivity of straightening can be set")
+        preferences.straightens = false
+        settle(0.2)
         if let place = find("Where to show this", in: window) {
             choose(["In the settings panel"], at: place.center, in: window, right: false)
             check(preferences.mapPlace == .settings, "the pages can move to the other side")

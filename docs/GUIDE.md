@@ -123,7 +123,9 @@ White ink is the easiest to recolour.
 - **Erase** with E or the pen's side button. It removes whole strokes.
 - **Select** with S, then circle or tap strokes to move, resize, recolour or copy them.
 - **Straighten a line** by holding the pen still at its end, or by holding ⇧ while drawing.
-- **Lines, circles, ellipses, triangles, rectangles and parallelograms** are straightened when you lift the pen, if you draw them in one stroke and larger than handwriting. ⌘Z brings back your own stroke. To turn this off, untick **Straighten what I draw** under Pen.
+- **Lines, circles, ellipses, triangles, rectangles and parallelograms** are straightened when you lift the pen, if you draw them in one stroke and larger than handwriting. The result is the same as from the shape tool. ⌘Z brings back your own stroke. Under Pen you can set the **Sensitivity**, or turn this off with **Straighten what I draw**.
+  - Anything nearly round becomes a circle, and anything near a rectangle a proper one. For a flat ellipse or a slanted shape, draw it clearly so.
+  - Low only takes large, clear shapes. High also takes small and careless ones, and sometimes a letter.
 
 In videos, the order of strokes matters:
 

@@ -48,8 +48,8 @@ import simd
 
     enum Kind: String { case line, circle, ellipse, triangle, square, rectangle, parallelogram, other, none }
 
-    static func kind(_ points: [P], unit: Float = 1) -> Kind {
-        switch Straighten.shape(of: points, unit: unit) {
+    static func kind(_ points: [P], unit: Float = 1, _ sensitivity: Straighten.Sensitivity = .medium) -> Kind {
+        switch Straighten.shape(of: points, unit: unit, sensitivity: sensitivity) {
         case nil: return .none
         case .line: return .line
         case .ellipse(_, let radius, _): return radius.x == radius.y ? .circle : .ellipse
@@ -87,6 +87,62 @@ import simd
         #expect(seen[wanted, default: 0] >= 54, "\(wanted) seen as \(seen)")
     }
 
+    /// A quick circle: squashed, lumpy or with flat sides, and with ends that miss each other or overlap.
+    static func quickCircle(_ seed: UInt64, _ center: P = P(300, 300), radius: Float = 90, flat: Float) -> [P] {
+        var hand = Hand(state: seed &* 104729 &+ 7)
+        for _ in 0..<5 { _ = hand.next() }
+        let squash = 0.88 + hand.off(0.12), tilt = hand.off(.pi), from = hand.off(.pi), way: Float = seed % 2 == 0 ? 1 : -1
+        let turn = 2 * Float.pi * (1.015 + hand.off(0.105)), spiral = hand.off(0.14), power = 2 + flat
+        let lumps = (2...5).map { (k: Float($0), size: hand.off(0.075) / Float($0 - 1), at: hand.off(.pi)) }
+        return (0...100).map { i in
+            let u = Float(i) / 100, a = from + way * turn * u
+            var r = radius * (1 + spiral * (u - 0.5))
+            for lump in lumps { r += radius * lump.size * sinf(lump.k * a + lump.at) }
+            r *= powf(powf(abs(cosf(a)), power) + powf(abs(sinf(a)), power), -1 / power)
+            let q = P(r * cosf(a), r * squash * sinf(a))
+            return center + P(q.x * cosf(tilt) - q.y * sinf(tilt), q.x * sinf(tilt) + q.y * cosf(tilt)) + P(hand.off(0.4), hand.off(0.4))
+        }
+    }
+
+    @Test(arguments: [Float(0), 0.4, 0.8]) func quickCirclesAreCircles(flat: Float) {
+        for radius in [Float(48), 140] {
+            let seen = counts(60) { Self.quickCircle($0, radius: radius, flat: flat) }
+            #expect(seen[.circle, default: 0] >= 57, "radius \(radius) seen as \(seen)")
+            #expect(seen.keys.allSatisfy { [.circle, .ellipse, .none].contains($0) }, "\(seen)")
+        }
+    }
+
+    @Test func properShapesComeFirst() {
+        // Up to about 15° off, it was meant to be a rectangle.
+        for lean in [Float(0), 25, 50] {
+            let box = [P(100 + lean, 100), P(400 + lean, 104), P(400, 300), P(100, 296), P(100 + lean, 100)]
+            let seen = counts { Self.draw(box, wobble: 4, seed: $0) }
+            #expect(seen[.rectangle, default: 0] >= 57, "leaning \(lean) seen as \(seen)")
+        }
+        let square = counts { Self.draw([P(100, 100), P(300, 100), P(300, 320), P(100, 320), P(100, 100)], wobble: 3, seed: $0) }
+        #expect(square[.square, default: 0] >= 54, "\(square)")
+        // Nearly equal sides become equal, and the base level.
+        guard case .polygon(let c) = Straighten.shape(of: Self.draw([P(300, 100), P(425, 330), P(165, 322), P(300, 100)], wobble: 3, seed: 3), unit: 1), c.count == 3 else {
+            Issue.record("not a triangle")
+            return
+        }
+        let sides = (0..<3).map { simd_distance(c[$0], c[($0 + 1) % 3]) }
+        #expect(sides.max()! - sides.min()! < 0.1 && (0..<3).contains { abs(c[$0].y - c[($0 + 1) % 3].y) < 0.1 }, "\(c)")
+    }
+
+    @Test func sensitivityIsAMatterOfSizeAndCare() {
+        func circles(_ radius: Float, _ sensitivity: Straighten.Sensitivity) -> Int {
+            (0..<40).filter { Self.kind(Self.quickCircle($0, radius: radius, flat: 0), sensitivity) == .circle }.count
+        }
+        #expect(circles(35, .low) == 0 && circles(35, .medium) == 0 && circles(35, .high) >= 36)
+        #expect(circles(55, .low) == 0 && circles(55, .medium) >= 37)
+        #expect(circles(100, .low) >= 35)
+        // Letters stay letters even at the highest.
+        for shape in [Self.oval(P(100, 100), P(16, 22)), [P(100, 60), P(98, 100)], [P(100, 70), P(120, 110), P(80, 110), P(100, 70)]] {
+            #expect(Self.kind(Self.draw(shape, wobble: 0.5, seed: 4, rounding: 1), .high) == .none)
+        }
+    }
+
     @Test func recognisedShapesAreNeat() throws {
         // Level, square and right where they nearly are.
         let box = Self.draw([P(100, 104), P(500, 96), P(504, 300), P(98, 306), P(100, 104)], wobble: 3, seed: 1)
@@ -121,6 +177,9 @@ import simd
         none("an eight", (0...90).map { let a = Float($0) / 90 * 2 * .pi; return P(200 + 60 * sinf(2 * a), 200 + 120 * cosf(a)) })
         none("a cloud", (0...180).map { let a = Float($0) / 90 * .pi; return P(300, 300) + P(cosf(a), sinf(a)) * (140 + 30 * sinf(6 * a)) })
         none("a large zero", Self.oval(P(100, 100), P(38, 60)))
+        none("a six", [P(230, 60), P(170, 130), P(140, 210)] + Self.oval(P(190, 260), P(55, 60), from: .pi, turn: -2 * .pi))
+        none("a spiral", (0...120).map { let a = Float($0) / 10; return P(300, 300) + P(cosf(a), sinf(a)) * a * 12 })
+        none("a drop", [P(200, 60), P(140, 180)] + Self.oval(P(200, 220), P(70, 70), from: .pi * 1.1, turn: -.pi * 1.2) + [P(200, 60)])
         none("a scribble", (0...200).map { P(Float($0), 60 * sinf(Float($0) / 3)) })
     }
 
@@ -141,8 +200,9 @@ import simd
         let points = path.enumerated().map { InkPoint(x: $1.x, y: $1.y, p: 0.7, t: Float($0) * 0.02) }
         let stroke = Stroke(points: points, color: red, width: 9, smoothing: 0.03, pressureResponse: 0.4, nib: .calligraphy, lineStyle: .dashed)
         let new = try #require(Straighten.straightened(stroke, unit: 1))
-        #expect(new.id != stroke.id && new.color == red && new.width == 9 && new.pressureResponse == 0.4 && new.nib == .calligraphy && new.lineStyle == .dashed && new.isTimed)
-        #expect(new.points.allSatisfy { $0.p == 0.7 } && simd_distance(new.points[0].position, path[0]) < 12)
+        #expect(new.id != stroke.id && new.color == red && new.width == 9 && new.lineStyle == .dashed && new.isTimed)
+        // As wide as the pen is set to, like anything from the shape tool.
+        #expect(new.pressureResponse == 0 && new.smoothing == 0 && new.nib == .round && new.points.allSatisfy { $0.p == 0.5 } && simd_distance(new.points[0].position, path[0]) < 12)
         // The same way around, and as long as it took.
         func way(_ p: [P]) -> Float { zip(p, p.dropFirst()).reduce(Float(0)) { let a = $1.0 - P(300, 300), b = $1.1 - P(300, 300); return $0 + a.x * b.y - a.y * b.x } }
         #expect(way(new.points.map(\.position)) * way(path) > 0)
