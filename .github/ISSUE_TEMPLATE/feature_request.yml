@@ -1,6 +1,6 @@
 name: An idea
 description: Something you'd like to do and can't
-labels: [idea]
+labels: [enhancement]
 body:
   - type: textarea
     id: goal

@@ -22,7 +22,7 @@ Files save automatically to normal folders of your choice. The app doesn't use t
 
 ## Install
 
-Requires a Mac with Apple silicon and macOS 14 or later. There is no download yet, so you have to build it:
+Requires a Mac with Apple silicon and macOS 14 or later. There is no download yet, so you have to build it (tested with Swift 6.3):
 
 ```bash
 xcode-select --install   # if you don't have Apple's Command Line Tools

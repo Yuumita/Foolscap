@@ -21,7 +21,7 @@ body:
     id: version
     attributes:
       label: Foolscap version and macOS version
-      description: "Foolscap → About Foolscap, and  → About This Mac"
+      description: "Foolscap → About Foolscap, and Apple menu → About This Mac"
     validations:
       required: true
   - type: input
