@@ -37,7 +37,7 @@ Two targets, no dependencies:
 | `CanvasView`, `LiveStroke` | Pen input and drawing |
 | `EditorView`, `Inspector`, `TimelinePanel`, `SketchBar`, `LibrarySidebar`, `Overview`, `Shapes` | Panels |
 | `ProjectDocument`, `EditorWindowController`, `SavingTrouble`, `EarlierVersions` | Documents, saving, save errors |
-| `LibraryModel`, `LibraryFolder` | Sidebar contents, switching files, choosing folders |
+| `LibraryModel`, `LibraryDrag`, `LibraryFolder` | Sidebar contents, switching files, dragging them, choosing folders |
 | `Preferences`, `SettingsWindow`, `Shortcuts`, `Theme`, `Symbols` | User settings |
 | `Testing/` | UI test harness, debug builds only |
 

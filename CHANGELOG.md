@@ -2,6 +2,12 @@
 
 Files from all earlier versions still open.
 
+## 0.10
+
+- Drag sketches and videos to change their order in the list, or to another workspace.
+- Long names wrap instead of being cut off, and the library panel can be made wider.
+- Dragging a file to another app or to Finder makes a copy.
+
 ## 0.9.2
 
 - Writing no longer freezes for a moment when the screen is slow to take the next frame.

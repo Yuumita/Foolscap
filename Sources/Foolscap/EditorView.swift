@@ -8,6 +8,8 @@ struct EditorView: View {
     // The settings panel shows them.
     @ObservedObject private var symbols = SymbolStore.shared
     let canvas: CanvasView
+    /// How wide the library can be in this window. The rest needs its space, too.
+    @State private var mostForLibrary = Preferences.libraryWidths.upperBound
 
     init(model: EditorModel, canvas: CanvasView) {
         self.model = model
@@ -19,16 +21,18 @@ struct EditorView: View {
         let look = preferences.colors
         let id = ObjectIdentifier(model)
         let bar = AnyHashable([AnyHashable(id), AnyHashable(look)])
+        let libraryWidth = min(preferences.libraryWidth, mostForLibrary)
         HStack(spacing: 0) {
             if preferences.showsLibrary && !model.isFocused {
                 VStack(spacing: 0) {
                     LibrarySidebar(model: model).equatable().id(look)
                     if model.isSketch && preferences.mapPlace == .library {
                         divider
-                        OverviewPanel(model: model, width: 216).equatable().id(bar)
+                        OverviewPanel(model: model, width: libraryWidth).equatable().id(bar)
                     }
                 }
-                .frame(width: 216)
+                .frame(width: libraryWidth)
+                .overlay(alignment: .trailing) { LibraryEdge(width: libraryWidth, most: mostForLibrary).frame(width: 6) }
                 divider
             }
             VStack(spacing: 0) {
@@ -72,6 +76,7 @@ struct EditorView: View {
                 }
             }
         }
+        .onGeometryChange(for: Double.self) { min(Preferences.libraryWidths.upperBound, max(216, $0.size.width - 684)) } action: { mostForLibrary = $0 }
         .background(Theme.panel)
         .foregroundStyle(Theme.text)
         .tint(Theme.accent)
@@ -80,6 +85,35 @@ struct EditorView: View {
     }
 
     private var divider: some View { Divider().overlay(Theme.hairline) }
+}
+
+/// The edge of the library, to make it wider or narrower.
+private struct LibraryEdge: NSViewRepresentable {
+    let width: Double
+    let most: Double
+    func makeNSView(context: Context) -> EdgeView { EdgeView() }
+    func updateNSView(_ view: EdgeView, context: Context) { view.edge = self }
+
+    final class EdgeView: NSView {
+        var edge: LibraryEdge?
+        /// How far the pointer is from where the panel ends.
+        private var offset: Double?
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let edge else { return }
+            if event.clickCount == 2 { Preferences.shared.libraryWidth = Preferences.usualLibraryWidth }
+            offset = event.clickCount == 2 ? nil : edge.width - event.locationInWindow.x
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let edge, let offset else { return }
+            let width = min(edge.most, max(Preferences.libraryWidths.lowerBound, (event.locationInWindow.x + offset).rounded()))
+            if width != Preferences.shared.libraryWidth { Preferences.shared.libraryWidth = width }
+        }
+    }
 }
 
 private struct CanvasHost: NSViewRepresentable {

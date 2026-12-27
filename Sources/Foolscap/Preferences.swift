@@ -75,6 +75,9 @@ final class Preferences: ObservableObject {
     @Published var toolsOnRight: Bool { didSet { store.set(toolsOnRight, forKey: "toolsOnRight") } }
     @Published var pointer: PointerStyle { didSet { store.set(pointer.rawValue, forKey: "pointer") } }
     @Published var showsLibrary: Bool { didSet { store.set(showsLibrary, forKey: "showsLibrary") } }
+    @Published var libraryWidth: Double { didSet { store.set(libraryWidth, forKey: "libraryWidth") } }
+    static let libraryWidths = 200.0...420.0
+    static let usualLibraryWidth = 240.0
     @Published var mapPlace: MapPlace { didSet { store.set(mapPlace.rawValue, forKey: "mapPlace") } }
     /// Show pages one at a time, like a notebook, instead of below one another.
     @Published var flipsPages: Bool { didSet { store.set(flipsPages, forKey: "flipsPages") } }
@@ -120,6 +123,7 @@ final class Preferences: ObservableObject {
         toolsOnRight = store.bool(forKey: "toolsOnRight")
         pointer = store.string(forKey: "pointer").flatMap(PointerStyle.init) ?? .dot
         showsLibrary = store.object(forKey: "showsLibrary") as? Bool ?? true
+        libraryWidth = (store.object(forKey: "libraryWidth") as? Double).map { min(max($0, Self.libraryWidths.lowerBound), Self.libraryWidths.upperBound) } ?? Self.usualLibraryWidth
         mapPlace = store.string(forKey: "mapPlace").flatMap(MapPlace.init) ?? .library
         flipsPages = store.bool(forKey: "flipsPages")
         straightens = store.object(forKey: "straightens") as? Bool ?? true

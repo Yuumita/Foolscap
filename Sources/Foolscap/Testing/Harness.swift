@@ -20,7 +20,7 @@ final class Harness {
 
     /// Which part to check, so that they can run side by side:
     /// "clips" writing, timeline and export. "fixed" fixed ink in clips. "sketch" sketches, PDF and looks. "files" the library.
-    /// "folders" workspaces in other folders and the first start. "straighten" lines and shapes drawn by hand.
+    /// "moving" files that change places in the library. "folders" workspaces in other folders and the first start. "straighten" lines and shapes drawn by hand.
     /// "pictures" pictures and PDFs in sketches. "menus" and "buttons" click what a person clicks, see HarnessButtons.
     /// "speed" timings, best run alone. "draft" leaves an unsaved draft behind, as the first version did, and
     /// "upgrade" then checks that it is found and put into the library.
@@ -36,7 +36,7 @@ final class Harness {
         EditorModel.pasteboard = NSPasteboard(name: .init("local.foolscap.test.\(folder.lastPathComponent)"))
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("Library"))
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("Symbols"))
-        for key in ["workspace", "lastOpened", "places", "palette", "colorSets", "colorSet", "mapPlace", "flipsPages", "showsFocusBar", "pens", "theme", "accent", "toolsOnRight", "pointer", "showsLibrary",
+        for key in ["workspace", "lastOpened", "places", "palette", "colorSets", "colorSet", "mapPlace", "flipsPages", "showsFocusBar", "pens", "theme", "accent", "toolsOnRight", "pointer", "showsLibrary", "libraryWidth",
                     "shape", "shapeOptions", "graph", "snaps", "keys", "pinnedShapes", "folded", "template.clips", "template.sketch", "libraryOrder", "linkedFolders", "libraryRoot"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
@@ -267,6 +267,10 @@ final class Harness {
             LibraryModel.shared.adopt(document)
             wait { document.fileURL != nil }
             checkFolders(document, controller, window)
+            return finish()
+        }
+        if Self.mode == "moving" {
+            checkMoving(document, controller, window)
             return finish()
         }
         if Self.mode == "files" {

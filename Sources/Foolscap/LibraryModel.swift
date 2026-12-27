@@ -11,6 +11,8 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var items: [Library.Item] = []
     @Published private(set) var current: Library.Workspace?
     @Published var query = "" { didSet { if query != oldValue { refresh() } } }
+    /// Whether the files of the current workspace are in an order of their own. `order` is for the others.
+    @Published private(set) var isArranged = false
     @Published var order: Library.Order { didSet { UserDefaults.standard.set(order.rawValue, forKey: "libraryOrder"); refresh() } }
     @Published private(set) var renamingItem: String?
     /// The list is in every window, the name is typed in one of them.
@@ -141,12 +143,14 @@ final class LibraryModel: ObservableObject {
         let now = found.first { $0.id == id } ?? found.first
         if found != workspaces { workspaces = found }
         if now != current { current = now }
+        let arranged = now.map { library.isArranged($0.url) } ?? false
+        if arranged != isArranged { isArranged = arranged }
 
         let wanted = query.trimmingCharacters(in: .whitespaces)
         let next: [Library.Item] = if wanted.isEmpty {
-            now.map { library.items(in: $0.url, order: order) } ?? []
+            now.map { library.arrangedItems(in: $0.url, otherwise: order) } ?? []
         } else {
-            found.flatMap { library.items(in: $0.url, order: order) }.filter { $0.name.localizedCaseInsensitiveContains(wanted) }
+            found.flatMap { library.arrangedItems(in: $0.url, otherwise: order) }.filter { $0.name.localizedCaseInsensitiveContains(wanted) }
         }
         if next != items {
             items = next
@@ -305,6 +309,7 @@ final class LibraryModel: ObservableObject {
     private func relocate(_ url: URL, to target: URL, in window: EditorWindowController?, then: (() -> Void)? = nil) {
         func finish(_ error: Error?) {
             if let error { report(error, "“\(url.deletingPathExtension().lastPathComponent)” can't be moved", in: window) }
+            else { library.itemMoved(from: url, to: target) }
             refresh()
             if error == nil { then?() }
         }
@@ -351,6 +356,42 @@ final class LibraryModel: ObservableObject {
         } catch { report(error, "This can't be moved", in: window) }
     }
 
+    /// Where a file could go.
+    func others(than url: URL) -> [Library.Workspace] {
+        let home = url.deletingLastPathComponent().path
+        return workspaces.filter { $0.url.path != home }
+    }
+
+    /// Whether the files in the list can change places. A search shows them from everywhere.
+    var canArrange: Bool { query.isEmpty && current != nil }
+
+    /// Puts a file somewhere else in the list, which then stays in the order it has.
+    /// - Parameter gap: in front of the file that is there now, or their number for the end.
+    func place(_ item: Library.Item, at gap: Int) {
+        guard canArrange, let current, let from = items.firstIndex(where: { $0.id == item.id }), (0...items.count).contains(gap) else { return }
+        var list = items
+        list.remove(at: from)
+        list.insert(item, at: gap > from ? gap - 1 : gap)
+        guard list != items else { return }
+        library.arrange(list, in: current.url)
+        withAnimation(.easeOut(duration: 0.15)) { refresh() }
+    }
+
+    /// - Parameter order: nil for the order the files were put in.
+    func sort(by order: Library.Order?) {
+        guard let current else { return }
+        if let order {
+            library.useArrangement(false, in: current.url)
+            self.order = order
+        } else {
+            if !library.useArrangement(true, in: current.url) { library.arrange(library.items(in: current.url, order: self.order), in: current.url) }
+            refresh()
+        }
+    }
+
+    /// Writes what is still missing in a file, for whoever is about to read it.
+    func bringUpToDate(_ url: URL) { flush(document(at: url)) { _ in } }
+
     func duplicate(_ url: URL, in window: EditorWindowController?) {
         flush(document(at: url)) { error in
             do {
@@ -366,7 +407,7 @@ final class LibraryModel: ObservableObject {
         let name = url.deletingPathExtension().lastPathComponent
         var list = items
         // The only match of a search. Its workspace may well have more.
-        if !list.contains(where: { $0.id != url.path }) { list = library.items(in: url.deletingLastPathComponent(), order: order) }
+        if !list.contains(where: { $0.id != url.path }) { list = library.arrangedItems(in: url.deletingLastPathComponent(), otherwise: order) }
         let index = list.firstIndex { $0.id == url.path } ?? 0, rest = list.filter { $0.id != url.path }
         let next = rest.isEmpty ? nil : rest[min(index, rest.count - 1)]
         close([url], replacingWith: next?.url) { error in
@@ -414,11 +455,13 @@ final class LibraryModel: ObservableObject {
     }
 
     /// - Parameter place: another folder than the library's own.
-    func createWorkspace(_ name: String, at place: URL? = nil, in window: EditorWindowController?) {
+    /// - Parameter item: a file to move there.
+    func createWorkspace(_ name: String, at place: URL? = nil, moving item: URL? = nil, in window: EditorWindowController?) {
         do {
             let new = try place.map { try library.createWorkspace(name, in: $0) } ?? library.createWorkspace(name)
             if new.isLinked { folders.append(LinkedFolder(new.url)) }
             select(new)
+            if let item { move(item, to: new, in: window) }
         } catch { report(error, "The workspace can't be made", in: window) }
     }
 

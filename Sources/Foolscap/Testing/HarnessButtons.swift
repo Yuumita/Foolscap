@@ -134,10 +134,11 @@ extension Harness {
     }
 
     /// Clicks a button of the question a sheet asks, after typing an answer.
-    private func answer(_ button: String, typing text: String? = nil, in window: NSWindow) {
+    func answer(_ button: String, typing text: String? = nil, in window: NSWindow) {
         wait(2) { window.attachedSheet != nil }
         guard let sheet = window.attachedSheet else { return check(false, "a sheet asks") }
         if let text {
+            waitForField(in: sheet)
             sheet.fieldEditor(false, for: nil)?.selectAll(nil)
             type(text, in: sheet)
         }
@@ -235,7 +236,7 @@ extension Harness {
         let sketched = ink()
 
         // One that has been open before, one that is open, and one that has never been opened.
-        check(file("Untitled") == ["Open", "Open in New Window", "Rename", "Duplicate", "Show in Finder", "Move to Trash"], "a right click on a file opens its menu")
+        check(file("Untitled") == ["Open", "Open in New Window", "Rename", "Duplicate", "Move to", "Move Up", "[Move Down]", "Show in Finder", "Move to Trash"], "a right click on a file opens its menu")
         check(file("Sketch")?.prefix(3) == ["[Open]", "[Open in New Window]", "Rename"], "and offers nothing that would do nothing")
         file("Untitled", "Duplicate")
         wait { isShowing("Untitled copy.foolscap") }

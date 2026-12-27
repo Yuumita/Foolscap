@@ -31,10 +31,10 @@ struct LibrarySidebar: View, Equatable {
             .padding(.bottom, 8)
             SearchField(library: library, model: model).padding(.horizontal, 10).padding(.bottom, 6)
             list
+            WorkspaceTargets(library: library)
             if let openURL, !library.contains(openURL) { OutsideNote(library: library, model: model, url: openURL) }
         }
-        .frame(width: 216)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder private var list: some View {
@@ -51,16 +51,21 @@ struct LibrarySidebar: View, Equatable {
             .frame(maxWidth: .infinity)
         } else {
             ScrollViewReader { scroll in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(library.items) { item in
-                            ItemRow(library: library, model: model, item: item, isOpen: item.url.path == openURL?.path).id(item.id)
+                GeometryReader { area in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(library.items) { item in
+                                ItemRow(library: library, model: model, item: item, isOpen: item.url.path == openURL?.path).id(item.id)
+                            }
                         }
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 10)
+                        .frame(minHeight: area.size.height, alignment: .top)
+                        // Below the last file.
+                        .background(LibraryDropArea { _ in library.canArrange ? .gap(library.items.count) : nil })
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 10)
+                    .scrollIndicators(.never)
                 }
-                .scrollIndicators(.never)
                 .onChange(of: openURL) { _, url in
                     if let url { withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(url.path) } }
                 }
@@ -128,10 +133,11 @@ private struct WorkspaceSwitcher: View {
                 else { Button("Delete “\(current.name)”…") { WorkspacePrompt.delete(current, in: model.window) }.disabled(library.workspaces.count < 2) }
             }
             Divider()
-            Picker("Sort By", selection: $library.order) {
-                Text("Newest First").tag(Library.Order.created)
-                Text("Last Changed").tag(Library.Order.modified)
-                Text("Name").tag(Library.Order.name)
+            Picker("Sort By", selection: Binding(get: { library.isArranged ? nil : library.order }, set: { library.sort(by: $0) })) {
+                Text("Newest First").tag(Library.Order?.some(.created))
+                Text("Last Changed").tag(Library.Order?.some(.modified))
+                Text("Name").tag(Library.Order?.some(.name))
+                Text("My Order").tag(Library.Order?.none)
             }
         } label: {
             HStack(spacing: 8) {
@@ -185,11 +191,19 @@ private struct SearchField: View {
 
 private struct ItemRow: View {
     @ObservedObject var library: LibraryModel
+    @ObservedObject private var drag = LibraryDrag.shared
     /// Weak, because the list keeps rows around, and with them a file that was closed long ago.
     private(set) weak var model: EditorModel?
     let item: Library.Item
     let isOpen: Bool
     @State private var hovering = false
+
+    init(library: LibraryModel, model: EditorModel, item: Library.Item, isOpen: Bool) {
+        self.library = library
+        self.model = model
+        self.item = item
+        self.isOpen = isOpen
+    }
 
     private var isRenaming: Bool { library.isRenaming(item, in: model?.window) }
 
@@ -202,7 +216,8 @@ private struct ItemRow: View {
                               onEnd: { library.finishRenaming(item, as: $0, in: model?.window) }, returnKeyboard: { model?.focusCanvas() })
                         .frame(height: 15)
                 } else {
-                    Text(item.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                    Text(item.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
+                        .lineLimit(3).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 4) {
                     Image(systemName: item.kind == .sketch ? "scribble.variable" : "film").font(.system(size: 9))
@@ -218,21 +233,28 @@ private struct ItemRow: View {
         .overlay(alignment: .leading) {
             if isOpen { Capsule().fill(Theme.accent).frame(width: 3, height: 26).offset(x: -1) }
         }
+        .opacity(drag.item?.id == item.id ? 0.4 : 1)
+        .overlay(alignment: .top) { if drag.target == .gap(place) { gap.offset(y: -2.5) } }
+        .overlay(alignment: .bottom) { if place == library.items.count - 1, drag.target == .gap(place + 1) { gap.offset(y: 2.5) } }
         .contentShape(.rect)
         .onHover { hovering = $0 }
         .overlay {
             if !isRenaming {
-                RowHandle(onClick: { window, inNewWindow in library.open(item.url, in: inNewWindow ? nil : window) },
+                RowHandle(item: item, onClick: { window, inNewWindow in library.open(item.url, in: inNewWindow ? nil : window) },
                           onDoubleClick: { library.startRenaming(item, in: $0) }, menu: makeMenu)
             }
         }
         .task(id: item) { library.requestThumbnail(of: item) }
-        .help(isOpen ? "Double-click to rename" : "Open. ⌘-click opens a second window, to have both side by side.")
+        .help("\(item.name)\n\(isOpen ? "Double-click to rename" : "⌘-click opens a second window"), drag to move")
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.name), \(item.kind == .sketch ? "sketch" : "video")\(isOpen ? ", open" : "")")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { library.open(item.url, in: model?.window) }
     }
+
+    private var place: Int { drag.item == nil ? -1 : library.items.firstIndex { $0.id == item.id } ?? -1 }
+    /// Where a dragged file would go.
+    private var gap: some View { Capsule().fill(Theme.accent).frame(height: 3).padding(.horizontal, 4).allowsHitTesting(false) }
 
     private var thumbnail: some View {
         let known = library.thumbnails[item.id]
@@ -271,40 +293,22 @@ private struct ItemRow: View {
         menu.addItem(.separator())
         add("Rename", to: menu) { library.startRenaming(item, in: window) }
         add("Duplicate", to: menu) { library.duplicate(item.url, in: window) }
-        let home = item.url.deletingLastPathComponent().path
-        let others = library.workspaces.filter { $0.url.path != home }
-        if !others.isEmpty {
-            let move = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")
-            let submenu = NSMenu()
-            for workspace in others { add(library.title(of: workspace), to: submenu) { library.move(item.url, to: workspace, in: window) } }
-            move.submenu = submenu
-            menu.addItem(move)
-        }
+        menu.addItem(.separator())
+        let move = NSMenuItem(title: "Move to", action: nil, keyEquivalent: ""), submenu = NSMenu(), others = library.others(than: item.url)
+        submenu.autoenablesItems = false
+        for workspace in others { add(library.title(of: workspace), to: submenu) { library.move(item.url, to: workspace, in: window) } }
+        if !others.isEmpty { submenu.addItem(.separator()) }
+        add("New Workspace…", to: submenu) { WorkspacePrompt.create(moving: item.url, in: window) }
+        move.submenu = submenu
+        menu.addItem(move)
+        let place = library.items.firstIndex { $0.id == item.id } ?? 0
+        add("Move Up", enabled: library.canArrange && place > 0, to: menu) { library.place(item, at: place - 1) }
+        add("Move Down", enabled: library.canArrange && place < library.items.count - 1, to: menu) { library.place(item, at: place + 2) }
+        menu.addItem(.separator())
         add("Show in Finder", to: menu) { Finder.show([item.url]) }
         menu.addItem(.separator())
         add("Move to Trash", to: menu) { library.trash(item.url, in: window) }
         return menu
-    }
-}
-
-/// Click, ⌘-click, double-click and right-click, without the delay SwiftUI adds to tell them apart.
-private struct RowHandle: NSViewRepresentable {
-    /// They get the window that was clicked in. While it is about to show another file, the row doesn't know it.
-    var onClick: (EditorWindowController?, _ inNewWindow: Bool) -> Void
-    var onDoubleClick: (EditorWindowController?) -> Void
-    var menu: (EditorWindowController?) -> NSMenu
-
-    func makeNSView(context: Context) -> HandleView { HandleView() }
-    func updateNSView(_ view: HandleView, context: Context) { view.actions = self }
-
-    final class HandleView: NSView {
-        var actions: RowHandle?
-        private var editor: EditorWindowController? { window?.windowController as? EditorWindowController }
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func mouseDown(with event: NSEvent) {
-            if event.clickCount == 2 { actions?.onDoubleClick(editor) } else { actions?.onClick(editor, event.modifierFlags.contains(.command)) }
-        }
-        override func menu(for event: NSEvent) -> NSMenu? { actions?.menu(editor) }
     }
 }
 
@@ -330,16 +334,17 @@ private struct OutsideNote: View {
 
 /// The few questions workspaces need, as sheets.
 enum WorkspacePrompt {
-    static func create(in window: EditorWindowController?) {
+    /// - Parameter item: a file to move there.
+    static func create(moving item: URL? = nil, in window: EditorWindowController?) {
         let library = LibraryModel.shared
         ask("New workspace", "It becomes a folder in \(LibraryFolder.short(library.root)), unless you choose another place.", initial: "", button: "Create",
             other: ("Other Place…", { name in
                 // Once the sheet is gone.
                 DispatchQueue.main.async {
                     guard let place = LibraryFolder.choose("Choose where the folder “\(name)” goes.", "Create Here", nil) else { return }
-                    library.createWorkspace(name, at: place, in: window)
+                    library.createWorkspace(name, at: place, moving: item, in: window)
                 }
-            }), in: window) { library.createWorkspace($0, in: window) }
+            }), in: window) { library.createWorkspace($0, moving: item, in: window) }
     }
 
     /// Any folder on the disk, with whatever is in it.

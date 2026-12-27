@@ -12,7 +12,13 @@
 
 The sidebar (⌘L) lists your sketches and videos. Click to open, ⌘-click to open in a second window, double-click to rename, right-click for more.
 
+Drag a file up or down to put the list in your own order. New files come first. To sort the list by date or name instead, click the workspace name and choose **Sort By**; **My Order** brings your order back.
+
+Drag the right edge of the sidebar to make it wider, for long names. Double-click the edge for the usual width.
+
 Files are grouped into workspaces. Click the workspace name at the top to switch, add or rename one. Search covers all of them.
+
+To move a file to another workspace, drag it: the other workspaces appear below the list. Or right-click it and choose **Move to**. Dragging a file to Finder or another app makes a copy.
 
 Workspaces are normal folders in `Movies/Foolscap Library`. The app asks about this folder when you first open it, and you can change it in Settings (⌘,). To back everything up, copy that folder.
 

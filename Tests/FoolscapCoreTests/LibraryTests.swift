@@ -28,6 +28,49 @@ import simd
         }
     }
 
+    @Test func filesKeepTheOrderTheyWerePutIn() throws {
+        try withFolders { library, outside in
+            for workspace in [try library.createWorkspace("Maths"), try library.link(outside)] {
+                func names(_ url: URL? = nil) -> [String] { library.arrangedItems(in: url ?? workspace.url, otherwise: .name).map(\.name) }
+                for name in ["A", "B", "C"] { try library.create(Project(kind: .sketch), name: name, in: workspace.url) }
+                #expect(names() == ["A", "B", "C"] && !library.isArranged(workspace.url) && !library.useArrangement(true, in: workspace.url))
+                let items = library.items(in: workspace.url, order: .name)
+                library.arrange([items[2], items[0], items[1]], in: workspace.url)
+                #expect(names() == ["C", "A", "B"] && library.isArranged(workspace.url))
+
+                // New ones come first, renamed ones stay where they are, and what is gone leaves no gap.
+                try library.create(Project(kind: .clips), name: "New", in: workspace.url)
+                let renamed = try library.renamedURL(items[0].url, to: "Z")
+                try FileManager.default.moveItem(at: items[0].url, to: renamed)
+                library.itemMoved(from: items[0].url, to: renamed)
+                #expect(names() == ["New", "C", "Z", "B"])
+                try FileManager.default.removeItem(at: items[2].url)
+                #expect(names() == ["New", "Z", "B"])
+
+                // Sorted by name for a while, then back again, also after a restart.
+                library.useArrangement(false, in: workspace.url)
+                #expect(names() == ["B", "New", "Z"])
+                library.useArrangement(true, in: workspace.url)
+                #expect(Library(root: library.root, linked: library.linked).arrangedItems(in: workspace.url, otherwise: .name).map(\.name) == ["New", "Z", "B"])
+
+                // It goes with the workspace.
+                let moved = try library.renameWorkspace(workspace, to: workspace.name + " 2")
+                if moved.isLinked { library.linkMoved(from: workspace.url, to: moved.url) }
+                #expect(names(moved.url) == ["New", "Z", "B"])
+                #expect(library.workspaces().contains { $0.name == moved.name })
+            }
+        }
+    }
+
+    @Test func notesFromEarlierVersionsStillCount() throws {
+        try withLibrary { library in
+            try library.createWorkspace("A")
+            let b = try library.createWorkspace("B")
+            try Data(#"{"order":["B","A"],"tints":{"B":5}}"#.utf8).write(to: library.root.appendingPathComponent(".library.json"))
+            #expect(library.workspaces().map(\.name) == ["B", "A"] && library.workspaces()[0].tint == 5 && !library.isArranged(b.url))
+        }
+    }
+
     /// A library, and a folder next to it that has nothing to do with it.
     func withFolders(_ body: (_ library: Library, _ outside: URL) throws -> Void) throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("home-\(UUID().uuidString)")

@@ -90,7 +90,7 @@ struct OverviewPanel: View, Equatable {
     }
 
     // Not rebuilt after every stroke.
-    static func == (a: OverviewPanel, b: OverviewPanel) -> Bool { a.model === b.model && a.page == b.page && a.backdrop == b.backdrop }
+    static func == (a: OverviewPanel, b: OverviewPanel) -> Bool { a.model === b.model && a.page == b.page && a.backdrop == b.backdrop && a.width == b.width }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -227,7 +227,7 @@ private struct PageGrid: View {
         .help("Click to go to a page, drag to move it, right-click for more")
     }
 
-    private var columns: Int { aspect > 1 ? 2 : 3 }
+    private var columns: Int { aspect > 1 ? max(2, Int(width / 98)) : max(3, Int(width / 65)) }
     private var tileWidth: CGFloat { (width - 6 - 8 * CGFloat(columns - 1)) / CGFloat(columns) }
     private var rowHeight: CGFloat { tileWidth / aspect + 22 }
 }

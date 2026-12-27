@@ -49,10 +49,17 @@ public final class Library {
     public var linked: [URL] { didSet { linked = linked.map(Self.plain) } }
     private let files = FileManager.default
 
-    /// The order and colour of workspaces. Purely cosmetic: losing this file loses nothing else.
+    /// The order and colour of workspaces, and the order of files in them. Purely cosmetic: losing this file loses nothing else.
     private struct Notes: Codable {
         var order: [String] = []
         var tints: [String: Int] = [:]
+        /// By workspace. Missing in notes from before version 0.10.
+        var arrangements: [String: Arrangement]?
+    }
+    private struct Arrangement: Codable {
+        var names: [String]
+        /// Kept while the list is sorted in another way, to come back to.
+        var isUsed = true
     }
     private var notesURL: URL { root.appendingPathComponent(".library.json") }
 
@@ -132,6 +139,51 @@ public final class Library {
         }
     }
 
+    // MARK: An order of your own
+
+    private func id(of workspace: URL) -> String {
+        workspace.deletingLastPathComponent().path == root.path ? workspace.lastPathComponent : workspace.path
+    }
+
+    public func isArranged(_ workspace: URL) -> Bool { readNotes().arrangements?[id(of: workspace)]?.isUsed == true }
+
+    /// The files in the order they were put in, or else sorted by `order`. Files that are new since then come first.
+    public func arrangedItems(in workspace: URL, otherwise order: Order) -> [Item] {
+        guard let own = readNotes().arrangements?[id(of: workspace)], own.isUsed else { return items(in: workspace, order: order) }
+        let places = Dictionary(own.names.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return items(in: workspace).enumerated()
+            .sorted { (places[$0.element.url.lastPathComponent] ?? -1, $0.offset) < (places[$1.element.url.lastPathComponent] ?? -1, $1.offset) }
+            .map(\.element)
+    }
+
+    /// Keeps the files of a workspace in this order from now on.
+    public func arrange(_ items: [Item], in workspace: URL) {
+        var notes = readNotes()
+        notes.arrangements = (notes.arrangements ?? [:]).merging([id(of: workspace): Arrangement(names: items.map(\.url.lastPathComponent))]) { $1 }
+        writeNotes(notes)
+    }
+
+    /// Goes back to the order the files were put in, or to sorting them.
+    /// - Returns: false if they never were put in any.
+    @discardableResult
+    public func useArrangement(_ isUsed: Bool, in workspace: URL) -> Bool {
+        var notes = readNotes()
+        guard notes.arrangements?[id(of: workspace)] != nil else { return false }
+        notes.arrangements?[id(of: workspace)]?.isUsed = isUsed
+        writeNotes(notes)
+        return true
+    }
+
+    /// A renamed file keeps its place in the list.
+    public func itemMoved(from old: URL, to new: URL) {
+        let home = id(of: old.deletingLastPathComponent())
+        var notes = readNotes()
+        guard let i = notes.arrangements?[home]?.names.firstIndex(of: old.lastPathComponent) else { return }
+        if new.deletingLastPathComponent().path == old.deletingLastPathComponent().path { notes.arrangements?[home]?.names[i] = new.lastPathComponent }
+        else { notes.arrangements?[home]?.names.remove(at: i) }
+        writeNotes(notes)
+    }
+
     /// The workspace a file lives in, or nil if it is somewhere else on the disk.
     public func workspace(containing url: URL) -> Workspace? {
         let parent = url.resolvingSymlinksInPath().deletingLastPathComponent()
@@ -202,6 +254,7 @@ public final class Library {
         var notes = readNotes()
         notes.order.removeAll { $0 == workspace.id }
         notes.tints[workspace.id] = nil
+        notes.arrangements?[workspace.id] = nil
         writeNotes(notes)
     }
 
@@ -213,6 +266,7 @@ public final class Library {
         var notes = readNotes()
         notes.order = notes.order.map { $0 == old.path ? new.path : $0 }
         if let tint = notes.tints.removeValue(forKey: old.path) { notes.tints[new.path] = tint }
+        if let own = notes.arrangements?.removeValue(forKey: old.path) { notes.arrangements?[new.path] = own }
         writeNotes(notes)
     }
 
@@ -223,6 +277,8 @@ public final class Library {
         notes.order = others.map(\.id) + [workspace.id]
         workspace.tint = (0..<8).first { !used.contains($0) } ?? notes.order.count % 8
         notes.tints[workspace.id] = workspace.tint
+        // Of an earlier one with the same name.
+        notes.arrangements?[workspace.id] = nil
         writeNotes(notes)
         return workspace
     }
@@ -239,6 +295,7 @@ public final class Library {
         var notes = readNotes()
         notes.order = workspaces().map { $0.id == workspace.id ? renamed.id : $0.id }
         notes.tints[renamed.id] = notes.tints.removeValue(forKey: workspace.id)
+        if let own = notes.arrangements?.removeValue(forKey: workspace.id) { notes.arrangements?[renamed.id] = own }
         // Coordinated, so that files open from this folder are told where they went and keep saving there.
         let coordinator = NSFileCoordinator()
         var refused: NSError?
